@@ -16,6 +16,7 @@ local hotkey_rank_down = obs.OBS_INVALID_HOTKEY_ID
 local hotkey_reset = obs.OBS_INVALID_HOTKEY_ID
 local hotkey_mode = obs.OBS_INVALID_HOTKEY_ID
 local hotkey_role = obs.OBS_INVALID_HOTKEY_ID
+local hotkey_queue = obs.OBS_INVALID_HOTKEY_ID
 local hotkey_rank_up_tank = obs.OBS_INVALID_HOTKEY_ID
 local hotkey_rank_up_support = obs.OBS_INVALID_HOTKEY_ID
 local hotkey_rank_up_damage = obs.OBS_INVALID_HOTKEY_ID
@@ -454,6 +455,7 @@ function script_load(settings)
   hotkey_reset = obs.obs_hotkey_register_frontend("v2_widget_reset", "V2 Виджет: Сброс W/L", on_hotkey("reset"))
   hotkey_mode = obs.obs_hotkey_register_frontend("v2_widget_mode", "V2 Виджет: Следующий режим", on_hotkey("mode_next"))
   hotkey_role = obs.obs_hotkey_register_frontend("v2_widget_role", "V2 Виджет: Следующая роль", on_hotkey("role_next"))
+  hotkey_queue = obs.obs_hotkey_register_frontend("v2_widget_queue", "V2 Виджет: Рейтинг / Быстрая игра", on_hotkey("queue_next"))
   hotkey_rank_up_tank = obs.obs_hotkey_register_frontend("v2_widget_rank_up_tank", "V2 Виджет: Ранг↑ Tank", on_hotkey("rank_up_tank"))
   hotkey_rank_up_support = obs.obs_hotkey_register_frontend("v2_widget_rank_up_support", "V2 Виджет: Ранг↑ Support", on_hotkey("rank_up_support"))
   hotkey_rank_up_damage = obs.obs_hotkey_register_frontend("v2_widget_rank_up_damage", "V2 Виджет: Ранг↑ Damage", on_hotkey("rank_up_damage"))
@@ -477,6 +479,7 @@ function script_load(settings)
   load_hk(hotkey_reset, "v2_widget_reset")
   load_hk(hotkey_mode, "v2_widget_mode")
   load_hk(hotkey_role, "v2_widget_role")
+  load_hk(hotkey_queue, "v2_widget_queue")
   load_hk(hotkey_rank_up_tank, "v2_widget_rank_up_tank")
   load_hk(hotkey_rank_up_support, "v2_widget_rank_up_support")
   load_hk(hotkey_rank_up_damage, "v2_widget_rank_up_damage")
@@ -518,6 +521,7 @@ function script_save(settings)
   save_hk(hotkey_reset, "v2_widget_reset")
   save_hk(hotkey_mode, "v2_widget_mode")
   save_hk(hotkey_role, "v2_widget_role")
+  save_hk(hotkey_queue, "v2_widget_queue")
   save_hk(hotkey_rank_up_tank, "v2_widget_rank_up_tank")
   save_hk(hotkey_rank_up_support, "v2_widget_rank_up_support")
   save_hk(hotkey_rank_up_damage, "v2_widget_rank_up_damage")

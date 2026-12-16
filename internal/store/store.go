@@ -33,6 +33,11 @@ const (
 	RoleTank    = "tank"
 	RoleSupport = "support"
 	RoleDamage  = "damage"
+
+	// Queues: what the counters count. Competitive is the default; Quick Play has its
+	// own wins and losses per game and no rank on the widget.
+	QueueComp  = "comp"
+	QueueQuick = "qp"
 )
 
 var modeOrder = []string{ModeClassic, ModeRolesShared, ModeRolesSplit, ModeRolesRotate}
@@ -45,6 +50,12 @@ type RoleStats struct {
 	Rank   int `json:"rank"`
 }
 
+// QPStats are the Quick Play wins and losses of one game.
+type QPStats struct {
+	Wins   int `json:"wins"`
+	Losses int `json:"losses"`
+}
+
 // GameBlob is a snapshot of play stats for one game title.
 type GameBlob struct {
 	Mode      string               `json:"mode"`
@@ -54,6 +65,7 @@ type GameBlob struct {
 	Losses    int                  `json:"losses"`
 	Rank      int                  `json:"rank"`
 	Roles     map[string]RoleStats `json:"roles"`
+	QP        QPStats              `json:"qp"`
 }
 
 type State struct {
@@ -66,7 +78,10 @@ type State struct {
 	Rank      int                  `json:"rank"`
 	Roles     map[string]RoleStats `json:"roles"`
 	Saved     map[string]GameBlob  `json:"saved,omitempty"`
-	OwLadder  int                  `json:"owLadder,omitempty"` // 1 = Emerald between Platinum/Diamond
+	// Queue is QueueComp or QueueQuick; it stays when the game changes.
+	Queue    string  `json:"queue"`
+	QP       QPStats `json:"qp"`                 // Quick Play W/L of the current game
+	OwLadder int     `json:"owLadder,omitempty"` // 1 = Emerald between Platinum/Diamond
 }
 
 // View is the currently displayed W/L/rank for overlay clients.
@@ -77,6 +92,8 @@ type View struct {
 	Mode   string `json:"mode"`
 	Role   string `json:"role"`
 	Game   string `json:"game"`
+	// Queue is QueueComp or QueueQuick: Quick Play shows its own W/L and no rank.
+	Queue string `json:"queue"`
 	// StartRank is the rank at session start (app launch or last W/L reset),
 	// used by the "session" layout to show progress this stream.
 	StartRank int `json:"startRank"`
@@ -159,6 +176,8 @@ type Store struct {
 	sessionStart map[string]int
 	// recent: latest results this session, oldest first. In memory only.
 	recent []string
+	// recentQP: the same for Quick Play, so switching queues keeps both forms.
+	recentQP []string
 }
 
 const maxRecent = 10
@@ -214,18 +233,31 @@ func withNeonFx(v string) string {
 	return v + "," + neonLayoutFx
 }
 
+// quick reports whether the counters count Quick Play.
+func (s *Store) quick() bool { return s.state.Queue == QueueQuick }
+
+// recentPtr is the result list of the current queue.
+func (s *Store) recentPtr() *[]string {
+	if s.quick() {
+		return &s.recentQP
+	}
+	return &s.recent
+}
+
 func (s *Store) pushRecent(r string) {
-	s.recent = append(s.recent, r)
-	if len(s.recent) > maxRecent {
-		s.recent = s.recent[len(s.recent)-maxRecent:]
+	rec := s.recentPtr()
+	*rec = append(*rec, r)
+	if len(*rec) > maxRecent {
+		*rec = (*rec)[len(*rec)-maxRecent:]
 	}
 }
 
 // dropRecent removes the latest r (an undo of a mistaken +1).
 func (s *Store) dropRecent(r string) {
-	for i := len(s.recent) - 1; i >= 0; i-- {
-		if s.recent[i] == r {
-			s.recent = append(s.recent[:i], s.recent[i+1:]...)
+	rec := s.recentPtr()
+	for i := len(*rec) - 1; i >= 0; i-- {
+		if (*rec)[i] == r {
+			*rec = append((*rec)[:i], (*rec)[i+1:]...)
 			return
 		}
 	}
@@ -295,6 +327,7 @@ func DefaultState() State {
 		RoleCycle: append([]string(nil), roleOrder...),
 		Roles:     defaultRoles(),
 		Saved:     map[string]GameBlob{},
+		Queue:     QueueComp,
 		OwLadder:  owLadderEmerald,
 	}
 }
@@ -484,6 +517,11 @@ func (s *Store) clamp() {
 	if !isValidMode(s.state.Mode) {
 		s.state.Mode = ModeClassic
 	}
+	if s.state.Queue != QueueQuick {
+		s.state.Queue = QueueComp
+	}
+	s.state.QP.Wins = clampNonNeg(s.state.QP.Wins)
+	s.state.QP.Losses = clampNonNeg(s.state.QP.Losses)
 	if !isValidRole(s.state.Role) {
 		s.state.Role = RoleTank
 	}
@@ -625,12 +663,18 @@ func isHexColor(v string) bool {
 	return true
 }
 
-func (st State) View() View {
+func (st State) View() (v View) {
 	game := st.Game
 	if !isValidGame(game) {
 		game = GameOverwatch
 	}
-	v := View{Mode: st.Mode, Role: st.Role, Game: game}
+	v = View{Mode: st.Mode, Role: st.Role, Game: game, Queue: QueueComp}
+	if st.Queue == QueueQuick {
+		defer func() {
+			v.Queue = QueueQuick
+			v.Wins, v.Losses = st.QP.Wins, st.QP.Losses
+		}()
+	}
 	if game == GameApex {
 		v.Wins, v.Losses, v.Rank = st.Wins, st.Losses, st.Rank
 		v.Mode = ModeClassic
@@ -670,6 +714,7 @@ func (s *Store) captureBlob() GameBlob {
 		Losses:    s.state.Losses,
 		Rank:      s.state.Rank,
 		Roles:     cloneRoles(s.state.Roles),
+		QP:        s.state.QP,
 	}
 }
 
@@ -681,6 +726,7 @@ func (s *Store) applyBlob(blob GameBlob) {
 	s.state.Losses = blob.Losses
 	s.state.Rank = blob.Rank
 	s.state.Roles = cloneRoles(blob.Roles)
+	s.state.QP = blob.QP
 }
 
 func (s *Store) SetGame(game string) (Snapshot, error) {
@@ -721,7 +767,7 @@ func (s *Store) SetGame(game string) (Snapshot, error) {
 	s.state.Game = game
 	s.clamp()
 	s.captureSession(false)
-	s.recent = nil // results belong to the game they were played in
+	s.recent, s.recentQP = nil, nil // results belong to the game they were played in
 	if err := s.persistState(); err != nil {
 		return Snapshot{}, err
 	}
@@ -742,10 +788,38 @@ func (s *Store) CycleGame() (Snapshot, error) {
 	return s.SetGame(next)
 }
 
+// persistSnap saves the state and returns the snapshot (caller holds the lock).
+func (s *Store) persistSnap() (Snapshot, error) {
+	if err := s.persistState(); err != nil {
+		return Snapshot{}, err
+	}
+	return s.snapLocked(), nil
+}
+
+// SetQueue switches the counters between Competitive and Quick Play.
+func (s *Store) SetQueue(queue string) (Snapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if queue != QueueComp && queue != QueueQuick {
+		return Snapshot{}, fmt.Errorf("invalid queue %q", queue)
+	}
+	s.state.Queue = queue
+	return s.persistSnap()
+}
+
+// CycleQueue flips between Competitive and Quick Play.
+func (s *Store) CycleQueue() (Snapshot, error) {
+	next := QueueQuick
+	if s.State().Queue == QueueQuick {
+		next = QueueComp
+	}
+	return s.SetQueue(next)
+}
+
 func (s *Store) snapLocked() Snapshot {
 	v := s.state.View()
 	v.StartRank = s.sessionStartRank(v)
-	v.Recent = append([]string{}, s.recent...)
+	v.Recent = append([]string{}, (*s.recentPtr())...)
 	return Snapshot{State: s.state, Settings: s.settings, View: v}
 }
 
@@ -806,6 +880,11 @@ func (s *Store) setRole(id string, rs RoleStats) {
 func (s *Store) AddWin() (Snapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.quick() {
+		s.state.QP.Wins++
+		s.pushRecent("w")
+		return s.persistSnap()
+	}
 	switch s.state.Mode {
 	case ModeRolesSplit:
 		rs := s.getRole(s.state.Role)
@@ -824,6 +903,11 @@ func (s *Store) AddWin() (Snapshot, error) {
 func (s *Store) AddLoss() (Snapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.quick() {
+		s.state.QP.Losses++
+		s.pushRecent("l")
+		return s.persistSnap()
+	}
 	switch s.state.Mode {
 	case ModeRolesSplit:
 		rs := s.getRole(s.state.Role)
@@ -842,6 +926,11 @@ func (s *Store) AddLoss() (Snapshot, error) {
 func (s *Store) SubWin() (Snapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.quick() {
+		s.state.QP.Wins = clampNonNeg(s.state.QP.Wins - 1)
+		s.dropRecent("w")
+		return s.persistSnap()
+	}
 	switch s.state.Mode {
 	case ModeRolesSplit:
 		rs := s.getRole(s.state.Role)
@@ -860,6 +949,11 @@ func (s *Store) SubWin() (Snapshot, error) {
 func (s *Store) SubLoss() (Snapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.quick() {
+		s.state.QP.Losses = clampNonNeg(s.state.QP.Losses - 1)
+		s.dropRecent("l")
+		return s.persistSnap()
+	}
 	switch s.state.Mode {
 	case ModeRolesSplit:
 		rs := s.getRole(s.state.Role)
@@ -957,6 +1051,12 @@ func (s *Store) RankDownRole(role string) (Snapshot, error) {
 func (s *Store) Reset() (Snapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.quick() {
+		// Quick Play has no rank: only its own counters and form start over.
+		s.state.QP = QPStats{}
+		s.recentQP = nil
+		return s.persistSnap()
+	}
 	switch s.state.Mode {
 	case ModeRolesSplit:
 		rs := s.getRole(s.state.Role)

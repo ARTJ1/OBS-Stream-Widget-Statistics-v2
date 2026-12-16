@@ -87,3 +87,11 @@ func TestDrainAppliesInPressOrderAndIgnoresTmp(t *testing.T) {
 		t.Fatalf("got %v, want [win win_down]", got)
 	}
 }
+
+func TestParseQueueNext(t *testing.T) {
+	for _, in := range []string{"queue_next", "queue", "api_queue_next"} {
+		if got := parse(in); got != QueueNext {
+			t.Fatalf("parse(%q) = %q, want %q", in, got, QueueNext)
+		}
+	}
+}

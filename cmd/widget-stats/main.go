@@ -74,6 +74,7 @@ func main() {
 	})
 	srv.Auto.SetRankHandler(srv.ApplyAutoRank)
 	srv.Auto.SetRankPrior(srv.Store.AutoRankPrior)
+	srv.Auto.SetRankSkip(func() bool { return srv.Store.State().Queue == store.QueueQuick })
 	// Auto win/loss reads frames from OBS (it already captures the game).
 	srv.Auto.SetFrameSource(func(width int) (image.Image, error) {
 		source, err := obs.GameSource()

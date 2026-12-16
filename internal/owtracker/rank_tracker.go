@@ -36,6 +36,21 @@ func (t *Tracker) SetRankPrior(fn func(role string) (int, bool)) {
 	t.autoMu.Unlock()
 }
 
+// SetRankSkip tells auto rank when a counted match has no rank screen to read
+// (Quick Play): then it does not look for one at all.
+func (t *Tracker) SetRankSkip(fn func() bool) {
+	t.autoMu.Lock()
+	t.rankSkip = fn
+	t.autoMu.Unlock()
+}
+
+func (t *Tracker) skipRank() bool {
+	t.autoMu.Lock()
+	fn := t.rankSkip
+	t.autoMu.Unlock()
+	return fn != nil && fn()
+}
+
 func (t *Tracker) getRankPrior() func(role string) (int, bool) {
 	t.autoMu.Lock()
 	defer t.autoMu.Unlock()

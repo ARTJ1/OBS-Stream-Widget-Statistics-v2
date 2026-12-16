@@ -28,6 +28,7 @@
     { key: 'help.g.stream', items: [
       { id: 'count', goto: 'main', demo: 'win' },
       { id: 'rank', goto: 'main', demo: 'rankShowcase' },
+      { id: 'quick', goto: 'main' },
       { id: 'session', goto: 'main' },
       { id: 'showhide', goto: 'look' },
     ] },

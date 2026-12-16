@@ -180,7 +180,21 @@ document.addEventListener('DOMContentLoaded', () => {
     return currentState.game === 'apex' ? APEX_RANKS : OW_RANKS;
   }
 
+  // Quick Play counts its own games and has no rank: the rank spot shows a QP badge.
+  function isQuick() {
+    return currentState.queue === 'qp';
+  }
+  function quickLabel() {
+    // Small layouts and neon (division only) let the badge speak for itself.
+    return layout === 'neon' || SHORT_NAME_LAYOUTS.has(layout) ? '' : 'Quick Play';
+  }
+
   function getRankInfo(absoluteRankIndex) {
+    const info = rankInfoOf(absoluteRankIndex);
+    return isQuick() ? { ...info, display: quickLabel() } : info;
+  }
+
+  function rankInfoOf(absoluteRankIndex) {
     const ranks = activeRanks();
     if (absoluteRankIndex < 0 || absoluteRankIndex >= ranks.length || !ranks[absoluteRankIndex]) {
       const fallback = currentState.game === 'apex' ? 'assets/apex/Rookie.webp' : 'assets/uploads/Bronze.png';
@@ -304,7 +318,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const ranks = activeRanks();
     const idx = currentState.rank || 0;
     const rank = ranks[idx];
-    const top = !rank || rank.type === 'Top' || rank.type === 'Predator';
+    const top = !rank || rank.type === 'Top' || rank.type === 'Predator' || isQuick();
     dom.ladderSteps.hidden = top;
     dom.ladderNext.hidden = top;
     if (top) return;
@@ -325,7 +339,8 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderRolesList() {
     if (!dom.rolesList || layout !== 'roles') return;
     const roles = currentState.roles;
-    const byRole = currentState.game !== 'apex' && currentState.mode !== 'classic' && roles;
+    // Quick Play counts no role ranks: just the played role.
+    const byRole = currentState.game !== 'apex' && currentState.mode !== 'classic' && roles && !isQuick();
     const active = ROLES_ROWS.indexOf(currentState.role);
     const prevRow = Number(dom.widget.style.getPropertyValue('--active-row')) || 0;
     const row = byRole && active >= 0 ? active + 1 : 1;
@@ -432,7 +447,8 @@ document.addEventListener('DOMContentLoaded', () => {
   let cardStarsMode = '';
   function renderCardStars() {
     if (!dom.tcardStars || layout !== 'tcard') return;
-    const byStreak = cardFx.has('streak');
+    // Quick Play has no tier to count: the stars count the win streak there.
+    const byStreak = cardFx.has('streak') || isQuick();
     let stars;
     if (byStreak) {
       stars = Math.min(winStreak(), 5);
@@ -1363,6 +1379,7 @@ document.addEventListener('DOMContentLoaded', () => {
         mode: snap.view.mode || snap.state?.mode || 'classic',
         role: snap.view.role || snap.state?.role || 'tank',
         game: snap.view.game || snap.state?.game || 'overwatch',
+        queue: snap.view.queue || snap.state?.queue || 'comp',
         startRank: typeof snap.view.startRank === 'number' ? snap.view.startRank : (snap.view.rank || 0),
         recent: Array.isArray(snap.view.recent) ? snap.view.recent : [],
         roles: snap.state?.roles || null,
@@ -1372,6 +1389,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const game = st.game || 'overwatch';
     const mode = st.mode || 'classic';
     const role = st.role || 'tank';
+    if (st.queue === 'qp') {
+      return { wins: st.qp?.wins || 0, losses: st.qp?.losses || 0, rank: st.rank || 0, mode, role, game, queue: 'qp' };
+    }
     if (game === 'apex') {
       return { wins: st.wins || 0, losses: st.losses || 0, rank: st.rank || 0, mode: 'classic', role, game };
     }
@@ -1393,6 +1413,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.body.classList.remove('mode-classic', 'mode-roles_shared', 'mode-roles_split', 'mode-roles_rotate', 'game-overwatch', 'game-apex');
     document.body.classList.add(`mode-${mode}`);
     document.body.classList.add(`game-${game}`);
+    document.body.classList.toggle('queue-qp', view?.queue === 'qp');
     renderLayoutExtras(); // role/mode/game switches don't always change any text
     if (!dom.roleBadge || !dom.roleIcon) return;
     if (game === 'apex' || mode === 'classic') {
@@ -3154,7 +3175,9 @@ document.addEventListener('DOMContentLoaded', () => {
     currentState = viewFromSnap(snap);
     updateRoleBadge(currentState);
 
-    const gameChanged = previousState.game !== currentState.game;
+    // A new game or queue shows other counters: jump to them, nothing was won or lost.
+    const gameChanged = previousState.game !== currentState.game
+      || (previousState.queue || 'comp') !== (currentState.queue || 'comp');
     const visible = dom.widget.classList.contains('visible');
     if (!visible) {
       showWidget(animate && !gameChanged);

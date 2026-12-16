@@ -10,7 +10,7 @@
 
 Внутри: папка на каждый скин (`default`, `cyber-cyan`, …) + `_sheet_<skin>.png`.
 
-## Кнопки (15 на скин)
+## Кнопки (16 на скин)
 
 | Файл | Действие API |
 |------|----------------|
@@ -20,6 +20,7 @@
 | `rank_up_tank.png` … | ранг + роль |
 | `reset.png` | `/api/reset` |
 | `game_next.png` / `mode_next.png` / `role_next.png` | next game/mode/role |
+| `queue_next.png` | `/api/queue/next` (Рейтинг ⇄ Быстрая игра) |
 | `show.png` | показать оверлей |
 
 HTTP-плагин для AJAZZ: [streamdock-http-request](https://github.com/ARTJ1/streamdock-http-request).

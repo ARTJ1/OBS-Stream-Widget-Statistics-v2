@@ -37,6 +37,7 @@
 | `rank_up.png` / `rank_down.png` | Ранг ↑ / ↓ |
 | `reset.png` | Сброс W/L |
 | `game_next.png` / `mode_next.png` / `role_next.png` | Игра / режим / роль |
+| любая иконка, URL `/api/queue/next` | Рейтинг ⇄ Быстрая игра (v3.3.0+). В быстрой игре кнопки ранга показывают `QP` |
 | `show.png` | Показать оверлей |
 | `rank_up_tank.png` … | Ранг по ролям OW |
 

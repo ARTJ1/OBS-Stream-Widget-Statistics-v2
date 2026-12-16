@@ -126,6 +126,7 @@ type Tracker struct {
 	rank     rankWatch // Run goroutine only
 	onRank   func(RankRead)
 	rankPrior func(role string) (int, bool) // guarded by autoMu
+	rankSkip  func() bool                   // guarded by autoMu: true = no rank to read (Quick Play)
 	lastRank *RankResult // guarded by autoMu
 	lastRankMiss *RankResult // guarded by autoMu
 	rankSeen     RankRead  // Run goroutine only: last role read in this watch

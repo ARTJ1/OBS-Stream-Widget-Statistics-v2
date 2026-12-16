@@ -178,7 +178,7 @@ func (t *Tracker) handleRead(read BannerRead) {
 		if t.onResult != nil && !t.dryRun.Load() {
 			t.onResult(outcome)
 		}
-		if t.rankOn.Load() {
+		if t.rankOn.Load() && !t.skipRank() {
 			t.rank.start(now, RankExpect(outcome, t.getRankPrior()))
 			t.rankSeen = RankRead{}
 			t.setRankWatching(true)

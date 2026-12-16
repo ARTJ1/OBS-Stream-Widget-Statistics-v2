@@ -665,6 +665,36 @@ body.no-idle-pulse #rank-animation-wrapper.rank-idle-pulse #rankValue {
   display: none !important;
 }
 
+/* Quick Play: no rank. A QP badge takes the emblem's place; rank-only details go. */
+.qp-badge {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  display: none;
+  overflow: visible;
+  color: var(--rank-text-color);
+  pointer-events: none;
+}
+.qp-badge .qp-ring {
+  fill: color-mix(in srgb, currentColor 12%, transparent);
+  stroke: currentColor;
+  stroke-width: 3;
+}
+.qp-badge .qp-text {
+  fill: currentColor;
+  font-family: inherit;
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  text-anchor: middle;
+}
+body.queue-qp .qp-badge { display: block; }
+body.queue-qp .rank-img { visibility: hidden !important; }
+body.queue-qp .rank-delta,
+body.queue-qp .ladder { display: none !important; }
+
 #rankValue {
   color: var(--rank-text-color);
   font-weight: bold;

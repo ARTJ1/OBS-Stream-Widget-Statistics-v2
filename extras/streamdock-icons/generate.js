@@ -220,6 +220,16 @@ async function composeRoleNext(theme, outFile) {
   await writePng(outFile, svg);
 }
 
+// Comp / Quick Play toggle: the same ring + QP badge the widget shows in Quick Play.
+function queueIcon(t) {
+  return frame(
+    t,
+    `<circle cx="72" cy="62" r="30" fill="none" stroke="${t.fg}" stroke-width="5"/>
+  <text x="72" y="73" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="29" font-weight="800" fill="${t.fg}">QP</text>
+  ${caption(t, 'COMP / QP', 118)}`
+  );
+}
+
 const ICONS = [
   { id: 'win', label: 'Win +1', build: (t) => icon(t, t.win, 'trophy', { label: 'WIN', shiftY: -6 }) },
   { id: 'loss', label: 'Loss +1', build: (t) => icon(t, t.loss, 'skull', { label: 'LOSS', shiftY: -6 }) },
@@ -228,6 +238,7 @@ const ICONS = [
   { id: 'reset', label: 'Reset W/L', build: (t) => icon(t, t.accent, 'reset', { label: 'RESET', shiftY: -4 }) },
   { id: 'game_next', label: 'Game Next', build: (t) => icon(t, t.fg, 'game', { label: 'GAME', labelY: 34, shiftY: 10 }) },
   { id: 'mode_next', label: 'Mode Next', build: (t) => icon(t, t.fg, 'mode', { label: 'MODE', labelY: 34, shiftY: 8 }) },
+  { id: 'queue_next', label: 'Comp / QP', build: (t) => queueIcon(t) },
   { id: 'role_next', label: 'Role Next', compose: 'role_next' },
   { id: 'rank_up_tank', label: 'Rank↑ Tank', role: 'tank', dir: 'up' },
   { id: 'rank_up_support', label: 'Rank↑ Support', role: 'support', dir: 'up' },

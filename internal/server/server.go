@@ -162,6 +162,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/role/next", s.methodAction(s.Store.CycleRole, "role"))
 	s.mux.HandleFunc("/api/game/next", s.methodAction(s.Store.CycleGame, "game"))
 	s.mux.HandleFunc("/api/game", s.gameHandler)
+	s.mux.HandleFunc("/api/queue/next", s.methodAction(s.Store.CycleQueue, "queue"))
+	s.mux.HandleFunc("/api/queue", s.queueHandler)
 	s.mux.HandleFunc("/api/mode", s.modeHandler)
 	s.mux.HandleFunc("/api/role", s.roleHandler)
 	s.mux.HandleFunc("/api/role-cycle", s.roleCycleHandler)
@@ -345,6 +347,9 @@ func (s *Server) applyHotkey(name string, learnManual bool) {
 	case name == "game_next" || name == "game":
 		snap, err = s.Store.CycleGame()
 		msgType = "game"
+	case name == "queue_next" || name == "queue":
+		snap, err = s.Store.CycleQueue()
+		msgType = "queue"
 	default:
 		return
 	}
@@ -394,6 +399,34 @@ func (s *Server) rankDownHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Hub.Broadcast("rank", snap)
+	writeJSON(w, http.StatusOK, snap)
+}
+
+// queueHandler sets the queue: ?set=comp|qp (or JSON {"queue": …}).
+func (s *Server) queueHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodPost && r.Method != http.MethodPut {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	queue := r.URL.Query().Get("set")
+	if queue == "" && (r.Method == http.MethodPost || r.Method == http.MethodPut) {
+		var req struct {
+			Queue string `json:"queue"`
+		}
+		body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<16))
+		_ = json.Unmarshal(body, &req)
+		queue = req.Queue
+	}
+	if queue == "" {
+		writeJSON(w, http.StatusOK, map[string]string{"queue": s.Store.State().Queue})
+		return
+	}
+	snap, err := s.Store.SetQueue(queue)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	s.Hub.Broadcast("queue", snap)
 	writeJSON(w, http.StatusOK, snap)
 }
 
