@@ -219,6 +219,14 @@ function showBody(t) {
   `;
 }
 
+// Comp / Quick Play toggle: the same ring + QP badge the widget shows in Quick Play.
+function queueBody(t) {
+  return `
+    <circle cx="72" cy="76" r="25" fill="none" stroke="${t.fg}" stroke-width="4"/>
+    <text x="72" y="85" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="24" font-weight="800">QP</text>
+  `;
+}
+
 async function writePng(file, svg) {
   await sharp(Buffer.from(svg)).png().toFile(file);
 }
@@ -283,6 +291,7 @@ function buildIconList(t) {
     { id: 'reset', label: 'Reset W/L', svg: () => utilIcon(t, 'RESET', BODY.reset, 'win') },
     { id: 'game_next', label: 'Game Next', svg: () => utilIcon(t, 'GAME', BODY.game, 'fg') },
     { id: 'mode_next', label: 'Mode Next', svg: () => utilIcon(t, 'MODE', BODY.mode, 'fg') },
+    { id: 'queue_next', label: 'Comp / QP', svg: () => utilIcon(t, 'QUEUE', queueBody(t), 'fg') },
     { id: 'role_next', label: 'Role Next', compose: 'role_next' },
     { id: 'show', label: 'Show Overlay', svg: () => utilIcon(t, 'SHOW', showBody(t), 'win') },
     { id: 'rank_up_tank', label: 'Rank↑ Tank', role: 'tank', dir: 'up' },
@@ -400,7 +409,7 @@ async function main() {
     path.join(OUT, 'README.md'),
     `# Stream Dock LIVE icons · C4 Neon Edge
 
-Generated from widget \`skins.js\` (${list.length} skins × 17 buttons).
+Generated from widget \`skins.js\` (${list.length} skins × 18 buttons).
 Classic pack in \`preview/\` is untouched.
 
 Sheets: \`_sheet_<skin>.png\` (same layout as classic).

@@ -22,6 +22,7 @@ const (
 	Reset     Action = "reset"
 	ModeNext  Action = "mode_next"
 	RoleNext  Action = "role_next"
+	QueueNext Action = "queue_next"
 	Quit      Action = "quit"
 )
 
@@ -153,6 +154,8 @@ func parse(s string) Action {
 		return ModeNext
 	case "role_next", "role", "api_role_next":
 		return RoleNext
+	case "queue_next", "queue", "api_queue_next":
+		return QueueNext
 	case "quit", "exit", "shutdown", "stop":
 		return Quit
 	default:

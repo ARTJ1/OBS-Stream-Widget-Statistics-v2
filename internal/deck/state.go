@@ -28,6 +28,7 @@ type State struct {
 	RankImageURL string               `json:"rankImageUrl"`
 	Game         string               `json:"game"`
 	Mode         string               `json:"mode"`
+	Queue        string               `json:"queue"` // comp | qp (Quick Play: no rank)
 	Role         string               `json:"role"`
 	RoleImageURL string               `json:"roleImageUrl"`
 	SkinID       string               `json:"skinId"`
@@ -51,11 +52,16 @@ func FromSnapshot(snap store.Snapshot, baseURL string) State {
 		RankImageURL: joinURL(baseURL, "/overlay/"+img),
 		Game:         v.Game,
 		Mode:         v.Mode,
+		Queue:        v.Queue,
 		Role:         v.Role,
 		RoleImageURL: joinURL(baseURL, "/overlay/"+roleImagePath(v.Role)),
 		SkinID:       snap.Settings.SkinID,
 		WinsColor:    snap.Settings.WinsColor,
 		LossesColor:  snap.Settings.LossesColor,
+	}
+	if v.Queue == store.QueueQuick {
+		// Quick Play has no rank: rank buttons show the queue instead.
+		out.RankLabel, out.RankShort, out.RankTier = "Quick Play", "QP", "QP"
 	}
 	out.Roles = rolesFromSnapshot(snap, baseURL)
 	return out
@@ -63,7 +69,7 @@ func FromSnapshot(snap store.Snapshot, baseURL string) State {
 
 func rolesFromSnapshot(snap store.Snapshot, baseURL string) map[string]RoleState {
 	st := snap.State
-	if st.Game == store.GameApex {
+	if st.Game == store.GameApex || st.Queue == store.QueueQuick {
 		return nil
 	}
 	switch st.Mode {

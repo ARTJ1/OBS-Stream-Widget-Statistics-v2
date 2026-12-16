@@ -19,7 +19,10 @@ const LAYOUTS = [
   'detailed', 'mini', 'card', 'badge', 'strip', 'minimal', 'column',
   'ring', 'slant', 'scoreboard', 'session', 'form', 'ladder', 'roles', 'hex',
   'feed', 'tug', 'flip', 'tcard', 'neon',
+  // Scenes (scenes.js): pictures around the widget's own parts.
+  ...(window.WidgetScenes?.LAYOUTS || []),
 ];
+const SCENES = window.WidgetScenes || null;
 // Layouts with little room use abbreviated tier names ("Dia 3", "GM 1").
 const SHORT_NAME_LAYOUTS = new Set(['mini', 'column', 'scoreboard']);
 const RANK_SHORT = {
@@ -180,7 +183,21 @@ document.addEventListener('DOMContentLoaded', () => {
     return currentState.game === 'apex' ? APEX_RANKS : OW_RANKS;
   }
 
+  // Quick Play counts its own games and has no rank: the rank spot shows a QP badge.
+  function isQuick() {
+    return currentState.queue === 'qp';
+  }
+  function quickLabel() {
+    // Small layouts and neon (division only) let the badge speak for itself.
+    return layout === 'neon' || SHORT_NAME_LAYOUTS.has(layout) ? '' : 'Quick Play';
+  }
+
   function getRankInfo(absoluteRankIndex) {
+    const info = rankInfoOf(absoluteRankIndex);
+    return isQuick() ? { ...info, display: quickLabel() } : info;
+  }
+
+  function rankInfoOf(absoluteRankIndex) {
     const ranks = activeRanks();
     if (absoluteRankIndex < 0 || absoluteRankIndex >= ranks.length || !ranks[absoluteRankIndex]) {
       const fallback = currentState.game === 'apex' ? 'assets/apex/Rookie.webp' : 'assets/uploads/Bronze.png';
@@ -244,6 +261,8 @@ document.addEventListener('DOMContentLoaded', () => {
   function applyLayout() {
     document.body.classList.remove(...LAYOUTS.map((id) => `layout-${id}`));
     document.body.classList.add(`layout-${layout}`);
+    // A scene layout builds its picture around the widget's parts (any other takes it down).
+    SCENES?.set(layout, { theme: settings?.sceneThemes?.[layout], lang: settings?.uiLang, has: (id) => layoutFx.has(id) });
     // Short/full rank names differ per layout; a running rank animation sets its own text.
     if (!isRankTransitionAnimating) dom.rankValue.textContent = getRankInfo(currentState.rank).display;
     renderLayoutExtras();
@@ -304,7 +323,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const ranks = activeRanks();
     const idx = currentState.rank || 0;
     const rank = ranks[idx];
-    const top = !rank || rank.type === 'Top' || rank.type === 'Predator';
+    const top = !rank || rank.type === 'Top' || rank.type === 'Predator' || isQuick();
     dom.ladderSteps.hidden = top;
     dom.ladderNext.hidden = top;
     if (top) return;
@@ -325,7 +344,8 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderRolesList() {
     if (!dom.rolesList || layout !== 'roles') return;
     const roles = currentState.roles;
-    const byRole = currentState.game !== 'apex' && currentState.mode !== 'classic' && roles;
+    // Quick Play counts no role ranks: just the played role.
+    const byRole = currentState.game !== 'apex' && currentState.mode !== 'classic' && roles && !isQuick();
     const active = ROLES_ROWS.indexOf(currentState.role);
     const prevRow = Number(dom.widget.style.getPropertyValue('--active-row')) || 0;
     const row = byRole && active >= 0 ? active + 1 : 1;
@@ -432,7 +452,8 @@ document.addEventListener('DOMContentLoaded', () => {
   let cardStarsMode = '';
   function renderCardStars() {
     if (!dom.tcardStars || layout !== 'tcard') return;
-    const byStreak = cardFx.has('streak');
+    // Quick Play has no tier to count: the stars count the win streak there.
+    const byStreak = cardFx.has('streak') || isQuick();
     let stars;
     if (byStreak) {
       stars = Math.min(winStreak(), 5);
@@ -516,6 +537,7 @@ document.addEventListener('DOMContentLoaded', () => {
     'ring-breath', 'ring-mark', 'sb-led', 'ses-label', 'form-belt', 'form-domino', 'lad-near', 'lad-piano',
     'rol-slide', 'rol-scan', 'rol-dim', 'hex-edges', 'hex-pulse', 'feed-flash', 'feed-cross', 'tug-jerk',
     'tug-tension', 'fl-word', 'neon-win', 'neon-loss', 'neon-wave', 'neon-breathe', 'neon-flicker',
+    ...Object.keys(SCENES?.FX || {}),
   ];
   // Neon at rest: one of these (the admin keeps them exclusive; the first one wins here).
   const NEON_REST = ['neon-wave', 'neon-breathe', 'neon-flicker'];
@@ -523,7 +545,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // On out of the box: every win / loss reaction and the details that only play after a
   // game. Motion at rest, the always-blinking LIVE dot, the dimmed roles, Domino (it shares
   // the tiles with the Conveyor) and the extra flap row are opt-in.
-  const LAYOUT_FX_OFF_BY_DEFAULT = new Set(['strip-live', 'ring-breath', 'rol-dim', 'form-domino', 'fl-word', 'neon-breathe', 'neon-flicker']);
+  const LAYOUT_FX_OFF_BY_DEFAULT = new Set(['strip-live', 'ring-breath', 'rol-dim', 'form-domino', 'fl-word', 'neon-breathe', 'neon-flicker',
+    ...Object.entries(SCENES?.FX || {}).filter(([, on]) => !on).map(([id]) => id)]);
   const LAYOUT_FX_DEFAULT = [...LAYOUT_FX_ALL]
     .filter((id) => !id.endsWith('-idle') && !LAYOUT_FX_OFF_BY_DEFAULT.has(id)).join(',');
   // 3D turns need a perspective on the page. It is on only while it is needed: all the
@@ -602,6 +625,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!dom.widget) return;
     const streak = winStreak();
     dom.widget.style.setProperty('--lfx-st', String(Math.min(streak, 5)));
+    SCENES?.state({ wins: currentState.wins || 0, losses: currentState.losses || 0, streak });
     if (dom.lfxMark && layout === 'ring') {
       const w = currentState.wins || 0;
       const l = currentState.losses || 0;
@@ -741,6 +765,11 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         break;
       default:
+        // Scenes: each switch is checked inside (fw-win, sl-reel, cm-knock, ...).
+        if (SCENES?.LAYOUTS.includes(layout)) {
+          const key = win ? 'wins' : 'losses';
+          SCENES.react(kind, { delay, counted, from: previousState[key], to: currentState[key] });
+        }
         break;
     }
   }
@@ -1363,6 +1392,7 @@ document.addEventListener('DOMContentLoaded', () => {
         mode: snap.view.mode || snap.state?.mode || 'classic',
         role: snap.view.role || snap.state?.role || 'tank',
         game: snap.view.game || snap.state?.game || 'overwatch',
+        queue: snap.view.queue || snap.state?.queue || 'comp',
         startRank: typeof snap.view.startRank === 'number' ? snap.view.startRank : (snap.view.rank || 0),
         recent: Array.isArray(snap.view.recent) ? snap.view.recent : [],
         roles: snap.state?.roles || null,
@@ -1372,6 +1402,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const game = st.game || 'overwatch';
     const mode = st.mode || 'classic';
     const role = st.role || 'tank';
+    if (st.queue === 'qp') {
+      return { wins: st.qp?.wins || 0, losses: st.qp?.losses || 0, rank: st.rank || 0, mode, role, game, queue: 'qp' };
+    }
     if (game === 'apex') {
       return { wins: st.wins || 0, losses: st.losses || 0, rank: st.rank || 0, mode: 'classic', role, game };
     }
@@ -1393,6 +1426,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.body.classList.remove('mode-classic', 'mode-roles_shared', 'mode-roles_split', 'mode-roles_rotate', 'game-overwatch', 'game-apex');
     document.body.classList.add(`mode-${mode}`);
     document.body.classList.add(`game-${game}`);
+    document.body.classList.toggle('queue-qp', view?.queue === 'qp');
     renderLayoutExtras(); // role/mode/game switches don't always change any text
     if (!dom.roleBadge || !dom.roleIcon) return;
     if (game === 'apex' || mode === 'classic') {
@@ -3154,7 +3188,9 @@ document.addEventListener('DOMContentLoaded', () => {
     currentState = viewFromSnap(snap);
     updateRoleBadge(currentState);
 
-    const gameChanged = previousState.game !== currentState.game;
+    // A new game or queue shows other counters: jump to them, nothing was won or lost.
+    const gameChanged = previousState.game !== currentState.game
+      || (previousState.queue || 'comp') !== (currentState.queue || 'comp');
     const visible = dom.widget.classList.contains('visible');
     if (!visible) {
       showWidget(animate && !gameChanged);

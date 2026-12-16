@@ -82,6 +82,9 @@ function applyUiLang(lang, { persist = false } = {}) {
   populateFonts();
   renderCustomFonts();
   renderAutoStatus(lastAuto);
+  // The scene layouts write their words in the interface language.
+  window.AdminSceneThemes?.relabel();
+  if (typeof pushPreviewSettings === 'function' && lastSnap) pushPreviewSettings();
   if (persist) {
     saveAllSettings().catch(() => {});
   }
@@ -563,6 +566,7 @@ function fillAppearance(settings) {
   if (form.layout) form.layout.value = settings.layout || 'detailed';
   fillCardFx(settings.cardFx);
   window.AdminLayoutFx?.fill(settings.layoutFx);
+  window.AdminSceneThemes?.fill(settings.sceneThemes);
   if (settings.font) {
     if (![...fontSelect.options].some((o) => o.value === settings.font)) {
       const opt = document.createElement('option');
@@ -647,6 +651,7 @@ function readAppearance() {
     layout: form.layout?.value || 'detailed',
     cardFx: readCardFx(),
     layoutFx: window.AdminLayoutFx?.read() || '',
+    sceneThemes: window.AdminSceneThemes?.read() || {},
     skinId: selectedSkinId,
     uiLang,
     uiTheme,
@@ -679,11 +684,19 @@ function viewFromSnap(snap) {
       role: snap.view.role || snap.state?.role || 'tank',
       roleCycle: snap.state?.roleCycle || ['tank', 'support', 'damage'],
       game,
+      queue: snap.view.queue || 'comp',
       startRank: snap.view.startRank,
       recent: snap.view.recent,
     };
   }
   const st = snap?.state || snap || {};
+  if (st.queue === 'qp') {
+    return {
+      wins: st.qp?.wins || 0, losses: st.qp?.losses || 0, rank: st.rank || 0,
+      mode: st.mode || 'classic', role: st.role || 'tank',
+      roleCycle: st.roleCycle || ['tank', 'support', 'damage'], game, queue: 'qp',
+    };
+  }
   const mode = st.mode || 'classic';
   const role = st.role || 'tank';
   const roleCycle = st.roleCycle || ['tank', 'support', 'damage'];
@@ -734,6 +747,16 @@ function renderModeRole(view) {
   const autoPanel = document.getElementById('autoPanel');
   if (autoPanel) autoPanel.hidden = apex;
   if (modeEl && modeEl.value !== mode) modeEl.value = mode;
+  const queue = view.queue === 'qp' ? 'qp' : 'comp';
+  document.getElementById('queueSeg')?.classList.toggle('is-qp', queue === 'qp');
+  document.querySelectorAll('#queueSeg [data-queue]').forEach((btn) => {
+    const on = btn.dataset.queue === queue;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  const queueHint = document.getElementById('queueHint');
+  if (queueHint) queueHint.hidden = queue !== 'qp';
+  document.body.classList.toggle('queue-qp', queue === 'qp');
   if (roleField) roleField.hidden = apex || mode === 'classic';
   if (roleEl) {
     if (roleEl.value !== view.role) roleEl.value = view.role || 'tank';
@@ -840,6 +863,7 @@ function renderCopyLinks(runtime) {
     ]],
     ['urls.game', false, [
       ['Game next', `${base}/api/game/next`], ['Mode next', `${base}/api/mode/next`], ['Role next', `${base}/api/role/next`],
+      ['Comp / Quick Play', `${base}/api/queue/next`],
       ['Deck state (Live)', `${base}/api/deck/state`],
     ]],
   ];
@@ -1067,6 +1091,8 @@ function skinPreviewSettings(skin) {
     merged.layout = base.layout;
     merged.cardFx = base.cardFx;
     merged.layoutFx = base.layoutFx;
+    // A skin shows in the scene layouts through their "skin colours" theme.
+    merged.sceneThemes = window.AdminSceneThemes?.withSkin() || base.sceneThemes;
   }
   return merged;
 }
@@ -1404,6 +1430,7 @@ function applyPresetSkinCard(card) {
   const skin = listPresetSkins().find((s) => s.id === card.dataset.skin);
   if (!skin) return;
   hideSkinHover();
+  window.AdminSceneThemes?.useSkin();
   applySkinSettings(skin.settings, skin.id);
   rememberRecentSkin(skin.id);
   renderSkins();
@@ -2849,6 +2876,17 @@ document.getElementById('updateApplyBtn')?.addEventListener('click', startUpdate
 document.getElementById('gameSelect')?.addEventListener('change', async (e) => {
   try {
     const snap = await api(`/api/game?set=${encodeURIComponent(e.target.value)}`, { method: 'POST' });
+    renderState(snap);
+    setStatusKey('msg.updated', true);
+  } catch (err) {
+    setStatus(String(err.message || err));
+  }
+});
+document.getElementById('queueSeg')?.addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-queue]');
+  if (!btn || btn.classList.contains('active')) return;
+  try {
+    const snap = await api(`/api/queue?set=${encodeURIComponent(btn.dataset.queue)}`, { method: 'POST' });
     renderState(snap);
     setStatusKey('msg.updated', true);
   } catch (err) {

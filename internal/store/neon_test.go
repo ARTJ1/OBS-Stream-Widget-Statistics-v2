@@ -7,7 +7,7 @@ func TestNeonLayoutSettings(t *testing.T) {
 	next := s.Settings()
 	next.Layout = "neon"
 	next.NeonColor = "bad"
-	next.LayoutFx = "detailed-win,neon-breathe,neon-set"
+	next.LayoutFx = "detailed-win,neon-breathe,neon-set,scene-set,winter-set"
 	snap, err := s.UpdateSettings(next)
 	if err != nil {
 		t.Fatal(err)
@@ -20,7 +20,7 @@ func TestNeonLayoutSettings(t *testing.T) {
 		t.Fatalf("neon colours = %q %q %q", got.NeonColor, got.NeonTextColor, got.NeonWaveColor)
 	}
 	// A list that already knows the neon layout is kept as the user left it.
-	if got.LayoutFx != "detailed-win,neon-breathe,neon-set" {
+	if got.LayoutFx != "detailed-win,neon-breathe,neon-set,scene-set,winter-set" {
 		t.Fatalf("layoutFx = %q", got.LayoutFx)
 	}
 }

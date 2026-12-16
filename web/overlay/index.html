@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Статистика игрока</title>
   <link rel="stylesheet" href="widget.css">
+  <link rel="stylesheet" href="scenes.css">
 </head>
 <body>
   <div class="widget appear-slide from-left" id="widget">
@@ -89,6 +90,22 @@
         </svg>
         <img id="rankImageUnder" class="rank-img rank-img-under" src="assets/uploads/Bronze.png" alt="">
         <img id="rankImage" class="rank-img rank-img-over" src="assets/uploads/Bronze.png" alt="Rank">
+        <!-- Quick Play has no rank: this badge stands where the rank emblem is. -->
+        <svg class="qp-badge" id="qpBadge" viewBox="0 0 52 52" aria-hidden="true">
+          <defs>
+            <linearGradient id="qpGloss" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#fff" stop-opacity=".38"/>
+              <stop offset=".5" stop-color="#fff" stop-opacity=".06"/>
+              <stop offset="1" stop-color="#000" stop-opacity=".16"/>
+            </linearGradient>
+          </defs>
+          <circle class="qp-disc" cx="26" cy="26" r="22.5"/>
+          <circle class="qp-gloss" cx="26" cy="26" r="22.5"/>
+          <circle class="qp-ring" cx="26" cy="26" r="22.5"/>
+          <circle class="qp-inner" cx="26" cy="26" r="18.6"/>
+          <rect class="qp-box" x="3" y="11" width="46" height="30"/>
+          <text class="qp-text" x="26" y="32.5">QP</text>
+        </svg>
       </div>
       <span id="rankValue">Bronze 5</span>
       <!-- Rank change since session start (session layout only). -->
@@ -210,6 +227,7 @@
   </svg>
   <script src="../admin/fonts.js"></script>
   <script src="vessel-shapes.js"></script>
+  <script src="scenes.js"></script>
   <script src="widget.js"></script>
 </body>
 </html>
