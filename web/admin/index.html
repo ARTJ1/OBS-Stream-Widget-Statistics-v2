@@ -207,6 +207,11 @@
             <p class="setup-note" data-i18n="layout.note">Нажми на вариант — он сразу появится в превью и в OBS. Скин, цвета и эффекты сохраняются.</p>
             <div class="layout-grid" id="layoutGrid"></div>
           </section>
+          <section class="panel card-options" id="sceneThemeOptions" hidden>
+            <h2 data-i18n="scene.title">Тема вида</h2>
+            <p class="setup-note" data-i18n="scene.note">Наведи на тему — она сыграет победу. Кликни — применится сразу. «Цвета скина» берёт цвета побед, поражений и ранга из скина.</p>
+            <div class="fx-picker fx-picker-scene" id="sceneThemeGrid" role="radiogroup"></div>
+          </section>
           <section class="panel card-options" id="cardOptions" hidden>
             <h2 data-i18n="card.title">Реакции коллекционной карты</h2>
             <p class="setup-note" data-i18n="card.note">Включи то, что нравится. Кнопка «Победа» в превью покажет сразу.</p>
@@ -420,6 +425,14 @@
                   <option value="flip" data-i18n="layout.flip">Перекидное табло</option>
                   <option value="tcard" data-i18n="layout.tcard">Коллекционная карта</option>
                   <option value="neon" data-i18n="layout.neon">Неон</option>
+                  <option value="fireworks" data-i18n="layout.fireworks">Салют</option>
+                  <option value="slot" data-i18n="layout.slot">Слот-машина</option>
+                  <option value="holo" data-i18n="layout.holo">Голограмма</option>
+                  <option value="comic" data-i18n="layout.comic">Комикс</option>
+                  <option value="arcade" data-i18n="layout.arcade">Аркада</option>
+                  <option value="newyear" data-i18n="layout.newyear">Новый год</option>
+                  <option value="globe" data-i18n="layout.globe">Снежный шар</option>
+                  <option value="aurora" data-i18n="layout.aurora">Северное сияние</option>
                 </select>
               </label>
               </div>
@@ -821,6 +834,7 @@
   <script src="skins.js"></script>
   <script src="faq.js"></script>
   <script src="layout-fx.js"></script>
+  <script src="scene-themes.js"></script>
   <script src="admin.js"></script>
   <script src="studio.js"></script>
 <script src="fx-picker.js"></script>

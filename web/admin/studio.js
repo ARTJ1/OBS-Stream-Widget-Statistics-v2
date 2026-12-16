@@ -37,7 +37,7 @@
 
   function schedulePushThumbs() {
     clearTimeout(thumbTimer);
-    thumbTimer = setTimeout(pushThumbs, 250);
+    thumbTimer = setTimeout(() => { pushThumbs(); window.AdminSceneThemes?.refresh(); }, 250);
   }
 
   // Which widget parts each layout actually shows (measured from the overlay).
@@ -64,6 +64,15 @@
     tcard: ['bgcolor'],
     // Neon has its own three colours instead of the win / loss / rank ones, and no panel.
     neon: ['neon'],
+    // Scenes: their theme gives the colours; "skin colours" uses the win / loss / rank ones.
+    fireworks: ['vessels'],
+    slot: ['vessels'],
+    holo: ['vessels'],
+    comic: ['vessels'],
+    arcade: [],
+    newyear: ['vessels'],
+    globe: ['vessels'],
+    aurora: ['vessels'],
   };
   const vesselCredit = document.getElementById('vesselCredit');
   const vesselCreditLabel = document.getElementById('vesselCreditLabel');
@@ -118,6 +127,7 @@
       layoutFxShown = layoutSelect.value;
       window.AdminLayoutFx?.render(layoutFxShown);
     }
+    window.AdminSceneThemes?.render(layoutSelect.value);
     applyLayoutParts();
     layoutGrid.querySelectorAll('.layout-tile').forEach((tile) => {
       tile.classList.toggle('active', tile.dataset.layout === layoutSelect.value);
@@ -248,6 +258,7 @@
     }
   }
 
+  if (window.AdminSceneThemes) window.AdminSceneThemes.onPick = scheduleSave;
   cardOptions?.addEventListener('change', () => {
     pushPreviewSettings();
     scheduleSave();

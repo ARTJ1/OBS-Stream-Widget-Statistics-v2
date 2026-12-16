@@ -122,6 +122,7 @@ type Settings struct {
 	AlwaysVisible   bool   `json:"alwaysVisible"` // skip the show/hide cycle
 
 	Layout string `json:"layout"` // detailed | mini | card | badge | strip | minimal | column | ring | slant | scoreboard | session | form | ladder | roles | hex | feed | tug | flip | tcard | neon
+	// | fireworks | slot | holo | comic | arcade | newyear | globe | aurora (scenes: a picture around the stats)
 	// CardFx: trading-card reactions, comma list of stars|flip|heat|shine|float|streak, or "none"
 	// (streak: the stars count the win streak instead of the rank).
 	CardFx string `json:"cardFx"`
@@ -137,11 +138,13 @@ type Settings struct {
 	NeonWaveColor string `json:"neonWaveColor"`
 	// Neon glow strength in percent (0 = none, 100 = default, up to 200): numbers and
 	// lines, and the W: / L: letters on their own.
-	NeonGlow     int    `json:"neonGlow"`
-	NeonTextGlow int    `json:"neonTextGlow"`
-	AppearEffect string `json:"appearEffect"` // slide | fade | bounce | zoom
-	FillStyle    string `json:"fillStyle"`    // liquid | solid | glow | bubble
-	RankFx       string `json:"rankFx"`
+	NeonGlow     int `json:"neonGlow"`
+	NeonTextGlow int `json:"neonTextGlow"`
+	// SceneThemes: the look of each scene layout, layout -> theme (see sceneThemes).
+	SceneThemes  map[string]string `json:"sceneThemes"`
+	AppearEffect string            `json:"appearEffect"` // slide | fade | bounce | zoom
+	FillStyle    string            `json:"fillStyle"`    // liquid | solid | glow | bubble
+	RankFx       string            `json:"rankFx"`
 
 	FillLimit       int    `json:"fillLimit"`
 	FillDurationMs  int    `json:"fillDurationMs"`
@@ -194,7 +197,67 @@ const DefaultLayoutFx = "detailed-win,detailed-loss,mini-win,mini-loss,card-win,
 	"roles-win,roles-loss,hex-loss,feed-win,feed-loss,tug-win,tug-loss,flip-win,flip-loss," +
 	"det-trace,mini-coin,mini-grow,card-wr,card-curtain,min-dmg,col-lift,ring-mark,sb-led,ses-label," +
 	"form-belt,lad-near,lad-piano,rol-slide,rol-scan,hex-edges,hex-pulse,feed-flash,feed-cross,tug-jerk,tug-tension," +
-	neonLayoutFx
+	neonLayoutFx + "," + sceneLayoutFx + "," + winterLayoutFx
+
+// sceneLayoutFx are the scene layouts' switches on out of the box (FX in web/overlay/scenes.js).
+// "scene-set" is a marker: a saved list without it predates the scenes and gets these once.
+const sceneLayoutFx = "fw-win,fw-loss,fw-idle,fw-light,fw-city," +
+	"sl-win,sl-loss,sl-reel,sl-bulbs,sl-tag," +
+	"ho-win,ho-loss,ho-float,ho-motes,ho-scan,ho-flicker," +
+	"cm-win,cm-loss,cm-knock,cm-sticker,cm-tilt,cm-font," +
+	"ar-win,ar-loss,ar-hud,ar-crt,ar-pad,ar-font,scene-set"
+
+// winterLayoutFx are the switches of the New Year, snow globe and northern lights scenes,
+// added after the first five; "winter-set" marks a list that has had them.
+const winterLayoutFx = "ny-win,ny-loss,ny-lights,ny-snow,ny-bauble,ny-decor," +
+	"gl-win,gl-loss,gl-snow,gl-smoke,gl-house," +
+	"au-win,au-loss,au-stars,au-land,au-lake,winter-set"
+
+// sceneThemes are the themes of each scene layout (THEMES in web/overlay/scenes.js);
+// "skin" takes the colours of the current skin.
+var sceneThemes = map[string][]string{
+	"fireworks": {"night", "gold", "neon", "frost", "crimson", "skin"},
+	"slot":      {"ruby", "emerald", "sapphire", "noir", "candy", "skin"},
+	"holo":      {"cyan", "emerald", "amber", "violet", "red", "skin"},
+	"comic":     {"classic", "pop", "noir", "sky", "lime", "skin"},
+	"arcade":    {"retro", "gameboy", "synth", "amber", "cga", "skin"},
+	"newyear":   {"classic", "gold", "frost", "candy", "multi", "skin"},
+	"globe":     {"night", "dusk", "ebony", "day", "skin"},
+	"aurora":    {"green", "violet", "ice", "rose", "skin"},
+}
+
+// cleanSceneThemes keeps known layouts with known themes only.
+func cleanSceneThemes(in map[string]string) map[string]string {
+	out := map[string]string{}
+	for layout, theme := range in {
+		for _, t := range sceneThemes[layout] {
+			if t == theme {
+				out[layout] = theme
+				break
+			}
+		}
+	}
+	return out
+}
+
+// withSceneFx adds the scene layout defaults to a reaction list saved before they existed.
+func withSceneFx(v string) string {
+	v = withFxSet(v, "scene-set", sceneLayoutFx)
+	return withFxSet(v, "winter-set", winterLayoutFx)
+}
+
+// withFxSet adds defaults to a list once, unless it already has their marker.
+func withFxSet(v, marker, defaults string) string {
+	for _, id := range strings.Split(v, ",") {
+		if strings.TrimSpace(id) == marker {
+			return v
+		}
+	}
+	if v == "" || v == "none" {
+		return defaults
+	}
+	return v + "," + defaults
+}
 
 // neonLayoutFx are the neon layout's switches on out of the box. "neon-set" is a marker:
 // a saved list without it predates the neon layout and gets these added once.
@@ -609,7 +672,8 @@ func (s *Store) clamp() {
 	if s.settings.LayoutFx == "" {
 		s.settings.LayoutFx = DefaultLayoutFx
 	}
-	s.settings.LayoutFx = withNeonFx(s.settings.LayoutFx)
+	s.settings.LayoutFx = withSceneFx(withNeonFx(s.settings.LayoutFx))
+	s.settings.SceneThemes = cleanSceneThemes(s.settings.SceneThemes)
 	if !isHexColor(s.settings.NeonColor) {
 		s.settings.NeonColor = DefaultNeonColor
 	}
@@ -623,7 +687,8 @@ func (s *Store) clamp() {
 	s.settings.NeonTextGlow = clampNeonGlow(s.settings.NeonTextGlow)
 	switch s.settings.Layout {
 	case "detailed", "mini", "card", "badge", "strip", "minimal", "column", "ring", "slant", "scoreboard", "session",
-		"form", "ladder", "roles", "hex", "feed", "tug", "flip", "tcard", "neon":
+		"form", "ladder", "roles", "hex", "feed", "tug", "flip", "tcard", "neon",
+		"fireworks", "slot", "holo", "comic", "arcade", "newyear", "globe", "aurora":
 	default:
 		s.settings.Layout = "detailed"
 	}

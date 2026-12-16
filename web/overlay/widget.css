@@ -674,22 +674,36 @@ body.no-idle-pulse #rank-animation-wrapper.rank-idle-pulse #rankValue {
   height: 100%;
   display: none;
   overflow: visible;
-  color: var(--rank-text-color);
+  /* A solid coin in the layout's ink (--qp-c) with QP cut out in the skin's
+     background (--qp-k), so it carries the same weight as a rank emblem. */
+  color: var(--qp-c, var(--rank-text-color));
+  filter: drop-shadow(0 0.06em 0.08em rgba(0, 0, 0, 0.35));
   pointer-events: none;
 }
-.qp-badge .qp-ring {
-  fill: color-mix(in srgb, currentColor 12%, transparent);
-  stroke: currentColor;
-  stroke-width: 3;
-}
+.qp-badge .qp-disc { fill: currentColor; }
+.qp-badge .qp-gloss { fill: url(#qpGloss); }
+.qp-badge .qp-ring { fill: none; stroke: color-mix(in srgb, currentColor 72%, #000); stroke-width: 1.4; }
+.qp-badge .qp-inner { fill: none; stroke: var(--qp-k, var(--bg-solid)); stroke-width: 1; opacity: 0.4; }
+.qp-badge .qp-box { display: none; }
 .qp-badge .qp-text {
-  fill: currentColor;
+  fill: var(--qp-k, var(--bg-solid));
   font-family: inherit;
-  font-size: 21px;
+  font-size: 18px;
   font-weight: 800;
-  letter-spacing: -0.5px;
+  letter-spacing: 0.2px;
   text-anchor: middle;
 }
+/* Outline version for glowing layouts (neon sign, hologram) */
+body.layout-neon .qp-badge .qp-disc,
+body.layout-holo .qp-badge .qp-disc { fill: color-mix(in srgb, currentColor 16%, transparent); }
+body.layout-neon .qp-badge .qp-gloss,
+body.layout-holo .qp-badge .qp-gloss { display: none; }
+body.layout-neon .qp-badge .qp-ring,
+body.layout-holo .qp-badge .qp-ring { stroke: currentColor; stroke-width: 2.4; }
+body.layout-neon .qp-badge .qp-inner,
+body.layout-holo .qp-badge .qp-inner { stroke: currentColor; }
+body.layout-neon .qp-badge .qp-text,
+body.layout-holo .qp-badge .qp-text { fill: currentColor; }
 body.queue-qp .qp-badge { display: block; }
 body.queue-qp .rank-img { visibility: hidden !important; }
 body.queue-qp .rank-delta,
@@ -2869,6 +2883,8 @@ body.layout-slant .icon-fill-container {
 body.layout-slant .stat-value { font-size: 1.35em; font-weight: 900; }
 body.layout-slant .rank-section { gap: 0.45em; }
 body.layout-slant #rank-animation-wrapper { width: 2.1em; height: 2.1em; }
+/* Quick Play badge on the light rank panel: the same dark ink as the rank name */
+body.layout-slant .qp-badge { --qp-c: #1a1a24; --qp-k: #f0f0fa; }
 body.layout-slant #rankValue {
   color: #1a1a24;
   font-size: 0.95em;
@@ -3547,6 +3563,7 @@ body.skin-light.layout-minimal #rankValue {
   text-shadow: 0 0 3px #fff, 0 0 6px #fff, 0 1px 2px rgba(255, 255, 255, 0.9);
 }
 body.skin-light.layout-minimal .stats,
+body.skin-light.layout-minimal .qp-badge,
 body.skin-light.layout-minimal .widget > .role-badge { filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.85)); }
 
 /* Emptying effects (see runEmptyEffect) */
@@ -3982,6 +3999,12 @@ body.layout-neon .rank-section { order: -2; gap: 0.45em; z-index: 2; }
 body.layout-neon .widget > .role-badge { order: -1; margin: 0; z-index: 2; }
 body.layout-neon .role-icon { width: 1.3em; height: 1.3em; }
 body.layout-neon #rank-animation-wrapper { width: 2.9em; height: 2.9em; margin: -0.35em 0; }
+/* Neon: the badge is a neon sign too */
+/* Neon: the badge is a neon sign too */
+body.layout-neon .qp-badge {
+  --qp-c: var(--neon-color);
+  filter: drop-shadow(0 0 calc(0.12em * var(--neon-glow)) var(--neon-color)) drop-shadow(0 0 calc(0.3em * var(--neon-glow)) var(--neon-color));
+}
 body.layout-neon #rankValue {
   color: var(--neon-color);
   font-size: 1.55em;

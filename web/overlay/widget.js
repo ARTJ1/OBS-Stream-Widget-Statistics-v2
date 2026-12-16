@@ -19,7 +19,10 @@ const LAYOUTS = [
   'detailed', 'mini', 'card', 'badge', 'strip', 'minimal', 'column',
   'ring', 'slant', 'scoreboard', 'session', 'form', 'ladder', 'roles', 'hex',
   'feed', 'tug', 'flip', 'tcard', 'neon',
+  // Scenes (scenes.js): pictures around the widget's own parts.
+  ...(window.WidgetScenes?.LAYOUTS || []),
 ];
+const SCENES = window.WidgetScenes || null;
 // Layouts with little room use abbreviated tier names ("Dia 3", "GM 1").
 const SHORT_NAME_LAYOUTS = new Set(['mini', 'column', 'scoreboard']);
 const RANK_SHORT = {
@@ -258,6 +261,8 @@ document.addEventListener('DOMContentLoaded', () => {
   function applyLayout() {
     document.body.classList.remove(...LAYOUTS.map((id) => `layout-${id}`));
     document.body.classList.add(`layout-${layout}`);
+    // A scene layout builds its picture around the widget's parts (any other takes it down).
+    SCENES?.set(layout, { theme: settings?.sceneThemes?.[layout], lang: settings?.uiLang, has: (id) => layoutFx.has(id) });
     // Short/full rank names differ per layout; a running rank animation sets its own text.
     if (!isRankTransitionAnimating) dom.rankValue.textContent = getRankInfo(currentState.rank).display;
     renderLayoutExtras();
@@ -532,6 +537,7 @@ document.addEventListener('DOMContentLoaded', () => {
     'ring-breath', 'ring-mark', 'sb-led', 'ses-label', 'form-belt', 'form-domino', 'lad-near', 'lad-piano',
     'rol-slide', 'rol-scan', 'rol-dim', 'hex-edges', 'hex-pulse', 'feed-flash', 'feed-cross', 'tug-jerk',
     'tug-tension', 'fl-word', 'neon-win', 'neon-loss', 'neon-wave', 'neon-breathe', 'neon-flicker',
+    ...Object.keys(SCENES?.FX || {}),
   ];
   // Neon at rest: one of these (the admin keeps them exclusive; the first one wins here).
   const NEON_REST = ['neon-wave', 'neon-breathe', 'neon-flicker'];
@@ -539,7 +545,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // On out of the box: every win / loss reaction and the details that only play after a
   // game. Motion at rest, the always-blinking LIVE dot, the dimmed roles, Domino (it shares
   // the tiles with the Conveyor) and the extra flap row are opt-in.
-  const LAYOUT_FX_OFF_BY_DEFAULT = new Set(['strip-live', 'ring-breath', 'rol-dim', 'form-domino', 'fl-word', 'neon-breathe', 'neon-flicker']);
+  const LAYOUT_FX_OFF_BY_DEFAULT = new Set(['strip-live', 'ring-breath', 'rol-dim', 'form-domino', 'fl-word', 'neon-breathe', 'neon-flicker',
+    ...Object.entries(SCENES?.FX || {}).filter(([, on]) => !on).map(([id]) => id)]);
   const LAYOUT_FX_DEFAULT = [...LAYOUT_FX_ALL]
     .filter((id) => !id.endsWith('-idle') && !LAYOUT_FX_OFF_BY_DEFAULT.has(id)).join(',');
   // 3D turns need a perspective on the page. It is on only while it is needed: all the
@@ -618,6 +625,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!dom.widget) return;
     const streak = winStreak();
     dom.widget.style.setProperty('--lfx-st', String(Math.min(streak, 5)));
+    SCENES?.state({ wins: currentState.wins || 0, losses: currentState.losses || 0, streak });
     if (dom.lfxMark && layout === 'ring') {
       const w = currentState.wins || 0;
       const l = currentState.losses || 0;
@@ -757,6 +765,11 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         break;
       default:
+        // Scenes: each switch is checked inside (fw-win, sl-reel, cm-knock, ...).
+        if (SCENES?.LAYOUTS.includes(layout)) {
+          const key = win ? 'wins' : 'losses';
+          SCENES.react(kind, { delay, counted, from: previousState[key], to: currentState[key] });
+        }
         break;
     }
   }

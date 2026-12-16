@@ -82,6 +82,9 @@ function applyUiLang(lang, { persist = false } = {}) {
   populateFonts();
   renderCustomFonts();
   renderAutoStatus(lastAuto);
+  // The scene layouts write their words in the interface language.
+  window.AdminSceneThemes?.relabel();
+  if (typeof pushPreviewSettings === 'function' && lastSnap) pushPreviewSettings();
   if (persist) {
     saveAllSettings().catch(() => {});
   }
@@ -563,6 +566,7 @@ function fillAppearance(settings) {
   if (form.layout) form.layout.value = settings.layout || 'detailed';
   fillCardFx(settings.cardFx);
   window.AdminLayoutFx?.fill(settings.layoutFx);
+  window.AdminSceneThemes?.fill(settings.sceneThemes);
   if (settings.font) {
     if (![...fontSelect.options].some((o) => o.value === settings.font)) {
       const opt = document.createElement('option');
@@ -647,6 +651,7 @@ function readAppearance() {
     layout: form.layout?.value || 'detailed',
     cardFx: readCardFx(),
     layoutFx: window.AdminLayoutFx?.read() || '',
+    sceneThemes: window.AdminSceneThemes?.read() || {},
     skinId: selectedSkinId,
     uiLang,
     uiTheme,
@@ -1086,6 +1091,8 @@ function skinPreviewSettings(skin) {
     merged.layout = base.layout;
     merged.cardFx = base.cardFx;
     merged.layoutFx = base.layoutFx;
+    // A skin shows in the scene layouts through their "skin colours" theme.
+    merged.sceneThemes = window.AdminSceneThemes?.withSkin() || base.sceneThemes;
   }
   return merged;
 }
@@ -1423,6 +1430,7 @@ function applyPresetSkinCard(card) {
   const skin = listPresetSkins().find((s) => s.id === card.dataset.skin);
   if (!skin) return;
   hideSkinHover();
+  window.AdminSceneThemes?.useSkin();
   applySkinSettings(skin.settings, skin.id);
   rememberRecentSkin(skin.id);
   renderSkins();
