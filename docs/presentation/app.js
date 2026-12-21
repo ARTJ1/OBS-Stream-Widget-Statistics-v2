@@ -85,7 +85,7 @@
       "gallery.lead": "Листайте паки стрелками. Внизу — живой виджет в том же стиле.",
       "clip.need": "Видео для этого шага скоро появится",
       "clip.expand": "На весь экран",
-      "foot.getT": "Бесплатно и с открытым кодом",
+      "foot.getT": "Бесплатно, код открыт для просмотра",
       "foot.cta": "Скачать бесплатно",
       "foot.askT": "Вопросы и идеи",
       "foot.bug": "Сообщить об ошибке",
@@ -194,7 +194,7 @@
       "gallery.lead": "Browse packs with the arrows. The live widget below matches the style.",
       "clip.need": "Video for this step coming soon",
       "clip.expand": "Fullscreen",
-      "foot.getT": "Free and open source",
+      "foot.getT": "Free, source available for review",
       "foot.cta": "Download free",
       "foot.askT": "Questions and ideas",
       "foot.bug": "Report a bug",
@@ -245,7 +245,11 @@
   const iconGalleryClose = document.getElementById("iconGalleryClose");
   const openIconGalleryBtn = document.getElementById("openIconGallery");
   const deckShotImg = document.getElementById("deckShotImg");
-  const galleryImage = document.getElementById("galleryImage");
+  // Created here, not in the HTML: an <img> with no src makes crawlers fetch the page URL as an image.
+  const galleryImage = document.createElement("img");
+  galleryImage.id = "galleryImage";
+  galleryImage.alt = "Icon pack";
+  document.getElementById("galleryNext")?.before(galleryImage);
   const galleryName = document.getElementById("galleryName");
   const galleryIndexEl = document.getElementById("galleryIndex");
   const galleryTotalEl = document.getElementById("galleryTotal");
