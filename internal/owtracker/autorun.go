@@ -45,17 +45,6 @@ func bannerBounds(x0, y0, w, h int) (int, int, int, int) {
 	return x0, y0, w, h
 }
 
-// bannerScreenRect is the banner zone in screen pixels for the Overwatch window.
-func bannerScreenRect(zone Zone) (x, y, w, h int, err error) {
-	x0, y0, bw, bh, ok := overwatchClientBounds()
-	if !ok {
-		return 0, 0, 0, 0, ErrGameNotVisible
-	}
-	x0, y0, bw, bh = bannerBounds(x0, y0, bw, bh)
-	lx, ly, w, h := zone.PixelBox(bw, bh)
-	return x0 + lx, y0 + ly, w, h, nil
-}
-
 // FrameSource returns the game picture scaled to the given width (from OBS).
 type FrameSource func(width int) (image.Image, error)
 
@@ -117,38 +106,78 @@ func (t *Tracker) autoTick(gameForeground bool) time.Duration {
 	if !zone.Valid() {
 		zone = defaultZone
 	}
-	img, via, err := t.zoneFrame(zone, gameForeground, now)
+	crops, via, err := t.zoneFrames(zone, gameForeground, now)
 	if err != nil {
 		t.captureVia.Store("")
 		t.state.Store(StateInactive)
 		return pollInactive
 	}
 	t.captureVia.Store(via)
-	_, win, loss := t.cnn.Classify(img)
-	t.handleRead(t.vote.add(now, win, loss))
+	t.handleRead(t.votes.read(t.cnn, t.cnnQuick, now, crops))
 	return pollCNN
 }
 
-// zoneFrame returns the banner zone: from OBS (preferred) or the game window.
-func (t *Tracker) zoneFrame(zone Zone, gameForeground bool, now time.Time) (image.Image, string, error) {
+// zoneFrames returns both banner places (see quickzone.go): from OBS (preferred) or
+// the game window, always out of one and the same frame.
+func (t *Tracker) zoneFrames(zone Zone, gameForeground bool, now time.Time) (c bannerCrops, via string, err error) {
 	if fs := t.getFrameSource(); fs != nil && !now.Before(t.obsRetryAt) {
 		img, err := fs(obsCNNWidth)
 		if err == nil {
-			return cropBannerZone(img, zone), "obs", nil
+			return cropBanners(img, zone), "obs", nil
 		}
 		// OBS closed, not connected, or no game source on the live scene:
 		// use the screen fallback and try OBS again a bit later.
 		t.obsRetryAt = now.Add(15 * time.Second)
 	}
 	if !gameForeground {
-		return nil, "", ErrGameNotVisible
+		return c, "", ErrGameNotVisible
 	}
-	x, y, w, h, err := bannerScreenRect(zone)
+	x0, y0, bw, bh, ok := overwatchClientBounds()
+	if !ok {
+		return c, "", ErrGameNotVisible
+	}
+	r, rows := bannerStack(x0, y0, bw, bh, zone)
+	img, err := captureRegion(r.Min.X, r.Min.Y, r.Dx(), r.Dy())
 	if err != nil {
-		return nil, "", err
+		return c, "", err
 	}
-	img, err := captureRegion(x, y, w, h)
-	return img, "screen", err
+	c.score = cropRows(img, rows.score, rows.h)
+	for i, top := range rows.quick {
+		c.quick[i] = cropRows(img, top, rows.h)
+	}
+	return c, "screen", nil
+}
+
+// bannerRows tells where each place of the word starts inside a bannerStack capture.
+type bannerRows struct {
+	score, h int
+	quick    [len(quickZoneShifts)]int
+}
+
+// bannerStack is the one screen rectangle that holds every place of the word, for a
+// game window at (x0, y0) of w x h pixels.
+func bannerStack(x0, y0, w, h int, zone Zone) (image.Rectangle, bannerRows) {
+	x0, y0, w, h = bannerBounds(x0, y0, w, h)
+	x, y, zw, zh := zone.PixelBox(w, h)
+	r := image.Rect(x0+x, y0+y, x0+x+zw, y0+y+zh)
+	rows := bannerRows{h: zh}
+	for i, z := range quickZones(zone) {
+		_, qy, _, _ := z.PixelBox(w, h)
+		rows.quick[i] = qy - y
+		r.Max.Y = max(r.Max.Y, y0+qy+zh)
+	}
+	return r, rows
+}
+
+// cropRows cuts h rows starting y rows below the top of img.
+func cropRows(img image.Image, y, h int) image.Image {
+	b := img.Bounds()
+	if sub, ok := img.(interface {
+		SubImage(image.Rectangle) image.Image
+	}); ok {
+		return sub.SubImage(image.Rect(b.Min.X, b.Min.Y+y, b.Max.X, b.Min.Y+y+h))
+	}
+	return img
 }
 
 // handleRead feeds the once-per-match flow and applies a counted result.
@@ -175,10 +204,14 @@ func (t *Tracker) handleRead(read BannerRead) {
 		t.lastResult = &res
 		t.autoMu.Unlock()
 		log.Printf("owtracker: COUNTED %s", outcome)
+		if !t.dryRun.Load() {
+			t.followQueue(read.Quick) // first, so the result lands in the right score
+		}
 		if t.onResult != nil && !t.dryRun.Load() {
 			t.onResult(outcome)
 		}
-		if t.rankOn.Load() && !t.skipRank() {
+		// No final score under the word = not a ranked match: no rank screen follows.
+		if t.rankOn.Load() && !read.Quick && !t.skipRank() {
 			t.rank.start(now, RankExpect(outcome, t.getRankPrior()))
 			t.rankSeen = RankRead{}
 			t.setRankWatching(true)
@@ -190,10 +223,11 @@ func (t *Tracker) handleRead(read BannerRead) {
 
 func autoConfigPath(dataDir string) string { return filepath.Join(dataDir, "auto.json") }
 
-// autoConfig is auto.json: auto win/loss and auto rank (alpha) switches.
+// autoConfig is auto.json: auto win/loss, auto rank and auto queue (alpha) switches.
 type autoConfig struct {
 	Enabled bool `json:"enabled"`
 	Rank    bool `json:"rank,omitempty"`
+	Queue   bool `json:"queue,omitempty"`
 }
 
 func loadAutoConfig(dataDir string) autoConfig {
@@ -206,7 +240,7 @@ func loadAutoConfig(dataDir string) autoConfig {
 }
 
 func (t *Tracker) saveAutoConfig() {
-	b, _ := json.Marshal(autoConfig{Enabled: t.enabled.Load(), Rank: t.rankOn.Load()})
+	b, _ := json.Marshal(autoConfig{Enabled: t.enabled.Load(), Rank: t.rankOn.Load(), Queue: t.queueOn.Load()})
 	if err := os.WriteFile(autoConfigPath(t.dataDir), b, 0o644); err != nil {
 		log.Printf("owtracker: save auto.json: %v", err)
 	}

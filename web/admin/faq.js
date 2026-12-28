@@ -41,6 +41,7 @@
     { key: 'help.g.auto', items: [
       { id: 'auto', goto: 'auto' },
       { id: 'autorank', goto: 'auto' },
+      { id: 'autoqueue', goto: 'auto' },
     ] },
     { key: 'help.g.deck', items: [
       { id: 'deck', goto: 'connections' },

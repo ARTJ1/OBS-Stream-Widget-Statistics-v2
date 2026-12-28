@@ -20,6 +20,7 @@ type BannerRead struct {
 	Variant int     `json:"variant"`
 	Note    string  `json:"note,omitempty"`
 	WinP    float32 `json:"winP,omitempty"`  // banner CNN probabilities
+	Quick   bool    `json:"quick,omitempty"` // word in the Quick Play place (no final score)
 	LossP   float32 `json:"lossP,omitempty"`
 }
 

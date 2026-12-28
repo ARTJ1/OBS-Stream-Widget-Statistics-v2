@@ -63,6 +63,7 @@ type Status struct {
 	WinOCRError string      `json:"winOcrError,omitempty"`
 	LastResult  *AutoResult `json:"lastResult,omitempty"`
 	LastRead    *BannerRead `json:"lastRead,omitempty"` // dev: last frame analysis
+	QueueAuto   bool        `json:"queueAuto"`          // auto Competitive / Quick Play (alpha) switch
 	RankAuto    bool        `json:"rankAuto"`           // auto rank (alpha) switch
 	RankWatch   bool        `json:"rankWatch,omitempty"` // looking for the progress screen now
 	LastRank    *RankResult `json:"lastRank,omitempty"`
@@ -116,10 +117,15 @@ type Tracker struct {
 	// nextFullRead throttles stage-2 OCR when the strip fires on scenery.
 	nextFullRead time.Time
 	cnn          *BannerCNN // embedded banner classifier (nil = auto unavailable)
-	vote         cnnVote
+	cnnQuick     *BannerCNN // the same for the Quick Play place
+	votes        bannerVotes
 	frameSrc     FrameSource  // OBS frames (primary); guarded by autoMu
 	obsRetryAt   time.Time    // after an OBS failure, use screen capture until then
 	captureVia   atomic.Value // string: "obs" | "screen" | ""
+
+	// Auto queue (alpha, autoqueue.go): the mode follows the place of the banner.
+	queueOn atomic.Bool
+	onQueue func(quick bool)
 
 	// Auto rank (alpha, rank_*.go): read the post-match progress screen.
 	rankOn   atomic.Bool
@@ -147,9 +153,15 @@ func New(dataDir string, onResult func(Outcome)) *Tracker {
 	} else {
 		t.cnn = m
 	}
+	if m, err := loadEmbeddedQuickCNN(); err != nil {
+		log.Printf("owtracker: quick play banner model: %v", err)
+	} else {
+		t.cnnQuick = m
+	}
 	cfg := loadAutoConfig(dataDir)
 	t.enabled.Store(cfg.Enabled)
 	t.rankOn.Store(cfg.Rank)
+	t.queueOn.Store(cfg.Queue)
 	t.captureSource.Store(CaptureWindow)
 	t.applyDebugSettings(loadDebugSettings(dataDir))
 	if !DevMode() {
@@ -321,6 +333,7 @@ func (t *Tracker) Status() Status {
 		WinOCRError: t.ocr.LastError(),
 		LastResult:  lastResult,
 		LastRead:    lastRead,
+		QueueAuto:   t.queueOn.Load(),
 		RankAuto:    t.rankOn.Load(),
 		RankWatch:   rankWatching,
 		LastRank:    lastRank,

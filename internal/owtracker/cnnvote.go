@@ -31,8 +31,17 @@ const (
 //go:embed assets/models/banner_cnn.json.gz
 var embeddedBannerCNN []byte
 
-func loadEmbeddedBannerCNN() (*BannerCNN, error) {
-	zr, err := gzip.NewReader(bytes.NewReader(embeddedBannerCNN))
+// embeddedQuickCNN reads the Quick Play place only (see quickzone.go).
+//
+//go:embed assets/models/banner_cnn_quick.json.gz
+var embeddedQuickCNN []byte
+
+func loadEmbeddedBannerCNN() (*BannerCNN, error) { return unpackBannerCNN(embeddedBannerCNN) }
+
+func loadEmbeddedQuickCNN() (*BannerCNN, error) { return unpackBannerCNN(embeddedQuickCNN) }
+
+func unpackBannerCNN(gz []byte) (*BannerCNN, error) {
+	zr, err := gzip.NewReader(bytes.NewReader(gz))
 	if err != nil {
 		return nil, err
 	}

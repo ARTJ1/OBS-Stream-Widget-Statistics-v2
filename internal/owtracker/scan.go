@@ -94,15 +94,21 @@ func (s *Scanner) TextAt(frame image.Image, x, y, w, h float64) (string, error) 
 	return out, nil
 }
 
-// CropBannerZone cuts the default banner zone out of a full game frame (tools).
-func CropBannerZone(frame image.Image) image.Image { return cropBannerZone(frame, defaultZone) }
+// CropBannerZone cuts the default banner zone out of a full game frame, moved down
+// by down percent of the height (tools).
+func CropBannerZone(frame image.Image, down float64) image.Image {
+	z := defaultZone
+	z.YPct += down
+	return cropBannerZone(frame, z)
+}
 
 // CNNScanner runs the production auto win/loss path (banner CNN + vote + flow)
 // on full game frames with caller-supplied times.
 type CNNScanner struct {
-	cnn  *BannerCNN
-	vote cnnVote
-	flow autoFlow
+	cnn   *BannerCNN
+	quick *BannerCNN
+	votes bannerVotes
+	flow  autoFlow
 }
 
 // NewCNNScanner uses modelPath, or the model embedded in the exe when empty.
@@ -117,7 +123,11 @@ func NewCNNScanner(modelPath string) (*CNNScanner, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &CNNScanner{cnn: m}, nil
+	q, err := loadEmbeddedQuickCNN()
+	if err != nil {
+		return nil, err
+	}
+	return &CNNScanner{cnn: m, quick: q}, nil
 }
 
 // Cooling reports the post-count pause (the live widget captures nothing then).
@@ -127,8 +137,7 @@ func (s *CNNScanner) Cooling(at time.Time) bool {
 
 // Frame classifies one full game frame; counted is true once per match.
 func (s *CNNScanner) Frame(frame image.Image, at time.Time) (r BannerRead, outcome Outcome, counted bool) {
-	_, win, loss := s.cnn.Classify(cropBannerZone(frame, defaultZone))
-	r = s.vote.add(at, win, loss)
+	r = s.votes.read(s.cnn, s.quick, at, cropBanners(frame, defaultZone))
 	outcome, counted = s.flow.observe(at, r)
 	return r, outcome, counted
 }

@@ -72,6 +72,7 @@ func main() {
 		}
 		srv.ApplyHotkeyFromAuto(string(outcome))
 	})
+	srv.Auto.SetQueueHandler(srv.ApplyAutoQueue)
 	srv.Auto.SetRankHandler(srv.ApplyAutoRank)
 	srv.Auto.SetRankPrior(srv.Store.AutoRankPrior)
 	srv.Auto.SetRankSkip(func() bool { return srv.Store.State().Queue == store.QueueQuick })

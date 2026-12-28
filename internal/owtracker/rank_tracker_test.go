@@ -218,4 +218,21 @@ func TestAutoRankConfigPersisted(t *testing.T) {
 	if cfg := loadAutoConfig(dir); cfg.Enabled || !cfg.Rank {
 		t.Fatalf("auto W/L off must keep the rank switch: %+v", cfg)
 	}
+	tr.SetQueueAuto(true)
+	if cfg := loadAutoConfig(dir); !cfg.Rank || !cfg.Queue {
+		t.Fatalf("rank and queue switches must live side by side: %+v", cfg)
+	}
+}
+
+func TestAutoRankNotAfterQuickPlayBanner(t *testing.T) {
+	ft := newRankFlowTracker(t, true, em2, em2)
+	for i := 0; i < flowConfirmFrames; i++ {
+		ft.handleRead(BannerRead{Likely: true, Outcome: OutcomeWin, Quick: true})
+	}
+	if ft.flow.armed() {
+		t.Fatal("Quick Play win not counted")
+	}
+	if ft.rank.active() {
+		t.Fatal("rank watch started after a match without a rank screen")
+	}
 }
