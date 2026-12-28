@@ -1,8 +1,34 @@
 package owtracker
 
-// Auto queue (alpha): switches the widget between Competitive and Quick Play by the
-// place of the end-of-match word (see quickzone.go). It runs only when a match is
-// counted and only when its own switch is on; otherwise the mode is the streamer's.
+// Auto win/loss counts the mode chosen on the Live page and nothing else. Auto queue
+// (alpha, its own switch) counts both modes and switches the widget to the one just
+// played, told by the place of the end-of-match word (see quickzone.go).
+
+// SetQuickPlay tells which mode is chosen now: true = Quick Play.
+func (t *Tracker) SetQuickPlay(fn func() bool) {
+	t.autoMu.Lock()
+	t.quickMode = fn
+	t.autoMu.Unlock()
+}
+
+func (t *Tracker) quickPlay() bool {
+	t.autoMu.Lock()
+	fn := t.quickMode
+	t.autoMu.Unlock()
+	return fn != nil && fn()
+}
+
+// places is what auto win/loss may count right now.
+func (t *Tracker) places() bannerPlaces {
+	switch {
+	case t.queueOn.Load():
+		return placesBoth
+	case t.quickPlay():
+		return placeQuick
+	default:
+		return placeScore
+	}
+}
 
 // SetQueueHandler sets what a counted match does with the mode. It is called
 // before the result handler.

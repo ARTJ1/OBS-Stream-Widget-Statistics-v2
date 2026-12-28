@@ -35,3 +35,36 @@ func TestAutoQueueFollowsBannerPlace(t *testing.T) {
 		}
 	}
 }
+
+func TestPlacesFollowLiveSwitch(t *testing.T) {
+	ft := newRankFlowTracker(t, false)
+	quick := false
+	if ft.places() != placeScore {
+		t.Error("no mode known: want Competitive")
+	}
+	ft.SetQuickPlay(func() bool { return quick })
+	if ft.places() != placeScore {
+		t.Error("Competitive chosen: want its place only")
+	}
+	quick = true
+	if ft.places() != placeQuick {
+		t.Error("Quick Play chosen: want its place only")
+	}
+	ft.queueOn.Store(true)
+	if ft.places() != placesBoth {
+		t.Error("auto queue on: want both")
+	}
+}
+
+func TestCompetitiveNotCountedInQuickPlay(t *testing.T) {
+	ft := newRankFlowTracker(t, true)
+	var got []Outcome
+	ft.onResult = func(o Outcome) { got = append(got, o) }
+	ft.votes.use(placeQuick)
+	for i := 0; i < flowConfirmFrames; i++ {
+		ft.handleRead(BannerRead{Likely: true, Outcome: OutcomeWin})
+	}
+	if len(got) != 0 || ft.lastResult != nil || ft.rank.active() {
+		t.Fatalf("counted %v, last %v, rank watch %v", got, ft.lastResult, ft.rank.active())
+	}
+}
