@@ -63,7 +63,7 @@ func TestQuickPlayBanner(t *testing.T) {
 // Competitive wins the tie: while the score place shows a word, the Quick Play
 // place is not listened to.
 func TestScorePlaceGoesFirst(t *testing.T) {
-	var v bannerVotes
+	v := bannerVotes{places: placesBoth}
 	t0 := time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
 	for i := 0; i < 8; i++ {
 		r := v.add(t0.Add(time.Duration(i)*250*time.Millisecond), 0.99, 0, 0, 0.99)
@@ -91,6 +91,39 @@ func TestBannerStackMatchesFullFrame(t *testing.T) {
 			if got := cropRows(shot, rows.quick[i], rows.h).Bounds(); got != want.quick[i].Bounds() {
 				t.Errorf("%v quick %d: %v, want %v", sz, i, got, want.quick[i].Bounds())
 			}
+		}
+	}
+}
+
+// Auto win/loss counts the mode chosen on the Live page only; auto queue counts both.
+func TestCountsChosenModeOnly(t *testing.T) {
+	quick := quickFrame(t, "testdata/banners_quick/win_ru.png")
+	// The same word where Competitive has it: 7.5% of the height (20 px) higher.
+	comp := image.NewRGBA(image.Rect(0, 0, 480, 270))
+	draw.Draw(comp, comp.Bounds(), quick, image.Pt(0, 20), draw.Src)
+	for _, c := range []struct {
+		mode  string
+		frame image.Image
+		want  int
+	}{
+		{"comp", comp, 1}, {"comp", quick, 0},
+		{"qp", comp, 0}, {"qp", quick, 1},
+		{"auto", comp, 1}, {"auto", quick, 1},
+	} {
+		s, err := NewCNNScanner("")
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.Count(c.mode)
+		t0 := time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
+		n := 0
+		for i := 0; i < 16; i++ {
+			if _, _, ok := s.Frame(c.frame, t0.Add(time.Duration(i)*250*time.Millisecond)); ok {
+				n++
+			}
+		}
+		if n != c.want {
+			t.Errorf("mode %s, quick play banner %v: counted %d, want %d", c.mode, c.frame == quick, n, c.want)
 		}
 	}
 }

@@ -10,7 +10,8 @@ import (
 // mode with a final score, "2 | 0") shows it above the score; Quick Play has no
 // score line and shows the same word in the middle of the screen, 81 px lower at
 // 1080p. The banner zone fits only the first one: it cuts the lower third off a
-// Quick Play word and the CNN reads nothing at all. So both places are read.
+// Quick Play word and the CNN reads nothing at all. So each mode has its own place,
+// and bannerPlaces says which of them count.
 //
 // The middle of the screen also shows "ROUND 1 COMPLETE", hero-select and map-vote
 // ribbons, and menus, which the Competitive model never had to tell apart (it reads
@@ -60,18 +61,45 @@ func quickOdds(m *BannerCNN, crops [len(quickZoneShifts)]image.Image) (win, loss
 	return win, loss
 }
 
+// bannerPlaces says which place of the word counts: the one of the mode chosen on
+// the Live page, or both when the widget picks the mode itself (auto queue).
+type bannerPlaces int
+
+const (
+	placeScore bannerPlaces = iota // Competitive only
+	placeQuick                     // Quick Play only
+	placesBoth
+)
+
+// counts tells whether a match found by read belongs to the chosen mode. A
+// Competitive word also shows in the Quick Play place (a quarter of the recorded
+// ranked matches read there), so with Quick Play chosen the score place is still
+// looked at: a match found there is Competitive and is let go.
+func (p bannerPlaces) counts(read BannerRead) bool { return p != placeQuick || read.Quick }
+
 // bannerVotes keeps one vote per place: frames of one place never add up with
 // frames of the other.
 type bannerVotes struct {
+	places       bannerPlaces
 	score, quick cnnVote
 }
 
-// read classifies one frame. The score place goes first, so Competitive is read
-// exactly as before; the Quick Play place is used only while the score place shows
+// use sets what counts from now on; frames voted under other rules are dropped.
+func (v *bannerVotes) use(p bannerPlaces) {
+	if v.places != p {
+		*v = bannerVotes{places: p}
+	}
+}
+
+// read classifies one frame. The score place goes first; the Quick Play one is not
+// looked at with Competitive chosen, and else used only while the score place shows
 // no word.
 func (v *bannerVotes) read(score, quick *BannerCNN, at time.Time, c bannerCrops) BannerRead {
 	_, sw, sl := score.Classify(c.score)
-	qw, ql := quickOdds(quick, c.quick)
+	var qw, ql float32
+	if v.places != placeScore {
+		qw, ql = quickOdds(quick, c.quick)
+	}
 	return v.add(at, sw, sl, qw, ql)
 }
 

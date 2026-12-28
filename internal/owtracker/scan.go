@@ -127,7 +127,20 @@ func NewCNNScanner(modelPath string) (*CNNScanner, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &CNNScanner{cnn: m, quick: q}, nil
+	return &CNNScanner{cnn: m, quick: q, votes: bannerVotes{places: placesBoth}}, nil
+}
+
+// Count sets what is counted, like the Live page switch: "comp", "qp", or anything
+// else for both (auto queue, the default).
+func (s *CNNScanner) Count(mode string) {
+	switch mode {
+	case "comp":
+		s.votes.use(placeScore)
+	case "qp":
+		s.votes.use(placeQuick)
+	default:
+		s.votes.use(placesBoth)
+	}
 }
 
 // Cooling reports the post-count pause (the live widget captures nothing then).
@@ -139,5 +152,5 @@ func (s *CNNScanner) Cooling(at time.Time) bool {
 func (s *CNNScanner) Frame(frame image.Image, at time.Time) (r BannerRead, outcome Outcome, counted bool) {
 	r = s.votes.read(s.cnn, s.quick, at, cropBanners(frame, defaultZone))
 	outcome, counted = s.flow.observe(at, r)
-	return r, outcome, counted
+	return r, outcome, counted && s.votes.places.counts(r)
 }

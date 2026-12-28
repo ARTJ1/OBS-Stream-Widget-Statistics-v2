@@ -113,6 +113,7 @@ func (t *Tracker) autoTick(gameForeground bool) time.Duration {
 		return pollInactive
 	}
 	t.captureVia.Store(via)
+	t.votes.use(t.places())
 	t.handleRead(t.votes.read(t.cnn, t.cnnQuick, now, crops))
 	return pollCNN
 }
@@ -198,6 +199,10 @@ func (t *Tracker) handleRead(read BannerRead) {
 	if read.Likely {
 		log.Printf("owtracker: banner win=%.2f loss=%.2f outcome=%q", read.WinP, read.LossP, read.Outcome)
 	}
+	if counted && !t.votes.places.counts(read) {
+		log.Printf("owtracker: Competitive %s not counted, Quick Play is chosen", outcome)
+		counted = false
+	}
 	if counted {
 		res := AutoResult{Outcome: outcome, At: now}
 		t.autoMu.Lock()
@@ -211,7 +216,7 @@ func (t *Tracker) handleRead(read BannerRead) {
 			t.onResult(outcome)
 		}
 		// No final score under the word = not a ranked match: no rank screen follows.
-		if t.rankOn.Load() && !read.Quick && !t.skipRank() {
+		if t.rankOn.Load() && !read.Quick && !t.quickPlay() {
 			t.rank.start(now, RankExpect(outcome, t.getRankPrior()))
 			t.rankSeen = RankRead{}
 			t.setRankWatching(true)

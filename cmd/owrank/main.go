@@ -42,6 +42,7 @@ func main() {
 	watch := flag.String("watch", "", "save one JPEG per second of every post-match watch here (one folder per match)")
 	noRank := flag.Bool("norank", false, "count matches only (fast: no rank reader)")
 	banner := flag.Bool("banner", false, "print the banner CNN's win/loss odds for every frame that looks like a banner")
+	mode := flag.String("mode", "auto", "what to count, like the widget: comp, qp or auto (both)")
 	flag.Parse()
 	if *video == "" {
 		flag.Usage()
@@ -58,6 +59,7 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	cs.Count(*mode)
 	if *thumbs != "" {
 		_ = os.MkdirAll(*thumbs, 0o755)
 	}
