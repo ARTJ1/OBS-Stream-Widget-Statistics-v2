@@ -645,6 +645,20 @@
         </div>
         <p class="auto-ready" id="autoLastRank" hidden></p>
 
+        <div class="auto-switch-row auto-queue-row">
+          <label class="switch" title="">
+            <input type="checkbox" id="autoQueueToggle" role="switch">
+            <span class="switch-ui" aria-hidden="true"></span>
+          </label>
+          <div class="auto-switch-copy">
+            <strong>
+              <span data-i18n="auto.queue.title">Автопереключение режима</span>
+              <span class="auto-beta auto-alpha" data-i18n="auto.alpha">Альфа</span>
+            </strong>
+            <span class="setup-note" id="autoQueueText"></span>
+          </div>
+        </div>
+
         <details class="auto-debug" id="autoDebugPanel" hidden>
           <summary data-i18n="auto.debug.title">Тест и отладка (без игры)</summary>
           <p class="setup-note" data-i18n="auto.debug.note">Для проверки стрима/ролика: включите «Тестовый режим» ниже. Для реальной игры — выключите его и включите переключатель автозачёта. Счёт не меняется, пока включён «Только лог».</p>

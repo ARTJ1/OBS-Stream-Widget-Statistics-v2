@@ -9,6 +9,9 @@ color / brightness / occlusion augmentation so it learns the WORD SHAPE, not col
 Pure numpy (no torch). Exports weights JSON for the Go inference (internal/owtracker).
 
   python scripts/ml/train_banner_cnn.py --data <prefix> --labels truth.csv --out model.json
+  Quick Play place (banner_cnn_quick): dump with owdump -down 7.5, start from the
+  Competitive model with --init, --neg-every 4 --mine 3 (menus and ribbons there are
+  the hard part, so every frame is mined even if only one in four is trained on).
   (several videos: --data a b --labels a.csv b.csv; unseen check: --test-data c --test-labels c.csv)
 """
 from __future__ import annotations
@@ -200,6 +203,8 @@ def main():
     ap.add_argument("--extra", nargs="*", default=[], help="extra PNG crops: label=path (label win|loss|none)")
     ap.add_argument("--mine", type=int, default=0, help="hard-negative rounds (train split only)")
     ap.add_argument("--mine-epochs", type=int, default=4)
+    ap.add_argument("--init", default="", help="start from this model JSON (or .json.gz)")
+    ap.add_argument("--neg-every", type=int, default=1, help="train on every Nth none frame (mining sees all)")
     args = ap.parse_args()
 
     if len(args.data) != len(args.labels) or len(args.test_data) != len(args.test_labels):
@@ -237,8 +242,12 @@ def main():
         print(f"extra samples: {len(ey)} (win={(ey == 1).sum()} loss={(ey == 2).sum()} none={(ey == 0).sum()})")
     # oversample banners so each epoch sees them often
     pos = np.where(ytr > 0)[0]
-    neg = np.where(ytr == 0)[0]
+    neg = np.where(ytr == 0)[0][:: args.neg_every]
     p = init_params()
+    if args.init:
+        import gzip
+        f = json.load((gzip.open if args.init.endswith(".gz") else open)(args.init, "rt"))
+        p = {k: np.array(f["params"][k], np.float32).reshape(v_.shape) for k, v_ in p.items()}
     m = {k: np.zeros_like(v) for k, v in p.items()}
     v = {k: np.zeros_like(v_) for k, v_ in p.items()}
     lr, b1, b2, step, bs = 2e-3, 0.9, 0.999, 0, 128

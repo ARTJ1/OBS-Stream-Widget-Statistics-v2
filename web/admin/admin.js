@@ -2107,6 +2107,7 @@ function renderAutoStatus(st) {
   }
 
   renderAutoRank();
+  renderAutoQueue();
 
   applyDevAutomationUI();
   const previewWrap = document.getElementById('autoZonePreviewWrap');
@@ -2155,16 +2156,29 @@ function renderAutoRank() {
   }
 }
 
-document.getElementById('autoRankToggle')?.addEventListener('change', async (e) => {
-  const on = !!e.target.checked;
-  try {
-    const st = await api(`/api/automation/rank?enabled=${on ? '1' : '0'}`, { method: 'POST' });
-    renderAutoStatus(st);
-  } catch (err) {
-    e.target.checked = !on;
-    setAutoFeedback('bad', String(err.message || err), '');
-  }
-});
+// Auto Competitive / Quick Play (alpha): off = only the switch on the Live page
+// (and its hotkeys) changes the mode.
+function renderAutoQueue() {
+  const toggle = document.getElementById('autoQueueToggle');
+  const on = !!lastAuto.queueAuto;
+  if (toggle) toggle.checked = on;
+  document.querySelector('.auto-queue-row')?.classList.toggle('is-on', on);
+  const text = document.getElementById('autoQueueText');
+  if (text) text.textContent = t(!on ? 'auto.queue.off' : !lastAuto.enabled ? 'auto.queue.needAuto' : 'auto.queue.on');
+}
+
+for (const [id, path] of [['autoRankToggle', 'rank'], ['autoQueueToggle', 'queue']]) {
+  document.getElementById(id)?.addEventListener('change', async (e) => {
+    const on = !!e.target.checked;
+    try {
+      const st = await api(`/api/automation/${path}?enabled=${on ? '1' : '0'}`, { method: 'POST' });
+      renderAutoStatus(st);
+    } catch (err) {
+      e.target.checked = !on;
+      setAutoFeedback('bad', String(err.message || err), '');
+    }
+  });
+}
 
 async function refreshAutoStatus() {
   try {

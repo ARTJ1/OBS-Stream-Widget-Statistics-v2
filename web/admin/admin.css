@@ -578,7 +578,8 @@ h2 { font-size: 18px; margin-bottom: 16px; }
   border-color: color-mix(in srgb, #f97316 40%, var(--line));
 }
 
-.auto-rank-row {
+.auto-rank-row,
+.auto-queue-row {
   margin-top: 10px;
 }
 

@@ -198,3 +198,33 @@ func TestAutomationRankEndpoint(t *testing.T) {
 		t.Fatalf("GET must not switch it: %s", res.Status)
 	}
 }
+
+func TestAutoQueueEndpointAndScore(t *testing.T) {
+	env := newAutoRankEnv(t, store.ModeClassic)
+	env.srv.Auto = owtracker.New(env.dir, nil)
+	ts := httptest.NewServer(env.srv.Handler())
+	defer ts.Close()
+	if env.srv.Auto.QueueAuto() {
+		t.Fatal("auto queue must be off by default")
+	}
+	res, err := http.Post(ts.URL+"/api/automation/queue?enabled=1", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if a := owtracker.New(env.dir, nil); !a.QueueAuto() || a.RankAuto() {
+		t.Fatal("queue switch not saved on its own")
+	}
+
+	// A Quick Play win, then a Competitive loss: each in its own score.
+	env.srv.ApplyAutoQueue(true)
+	env.srv.ApplyHotkeyFromAuto("win")
+	if v := env.st.State().View(); v.Queue != store.QueueQuick || v.Wins != 1 || v.Losses != 0 {
+		t.Fatalf("quick play: %+v", v)
+	}
+	env.srv.ApplyAutoQueue(false)
+	env.srv.ApplyHotkeyFromAuto("loss")
+	if v := env.st.State().View(); v.Queue != store.QueueComp || v.Wins != 0 || v.Losses != 1 {
+		t.Fatalf("competitive: %+v", v)
+	}
+}

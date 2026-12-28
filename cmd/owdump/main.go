@@ -30,6 +30,7 @@ func main() {
 	ffmpeg := flag.String("ffmpeg", "ffmpeg", "ffmpeg executable")
 	out := flag.String("out", "frames", "output prefix (.bin + .csv)")
 	fps := flag.Float64("fps", 2, "frames per second")
+	down := flag.Float64("down", 0, "move the zone down by this percent of the height (7.5 = the Quick Play word)")
 	flag.Parse()
 	if *video == "" {
 		flag.Usage()
@@ -69,7 +70,7 @@ func main() {
 			break
 		}
 		frame := &image.RGBA{Pix: buf, Stride: srcW * 4, Rect: image.Rect(0, 0, srcW, srcH)}
-		small := resize.Resize(outW, outH, owtracker.CropBannerZone(frame), resize.Bilinear)
+		small := resize.Resize(outW, outH, owtracker.CropBannerZone(frame, *down), resize.Bilinear)
 		k := 0
 		for y := 0; y < outH; y++ {
 			for x := 0; x < outW; x++ {

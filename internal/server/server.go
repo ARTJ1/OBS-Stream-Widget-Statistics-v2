@@ -188,6 +188,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/update/status", s.updateStatus)
 	s.mux.HandleFunc("/api/automation/toggle", s.automationToggle)
 	s.mux.HandleFunc("/api/automation/rank", s.automationRank)
+	s.mux.HandleFunc("/api/automation/queue", s.automationQueue)
 	s.mux.HandleFunc("/api/automation/status", s.automationStatus)
 	s.mux.HandleFunc("/api/automation/capture", s.automationCapture)
 	s.mux.HandleFunc("/api/automation/zone", s.automationZone)
@@ -264,6 +265,25 @@ func (s *Server) ApplyHotkeyFromAuto(name string) {
 	s.autoOutcome, s.autoRole, s.autoAt = name, s.Store.State().Role, time.Now()
 	s.autoMu.Unlock()
 	s.applyHotkey(name, false)
+}
+
+// ApplyAutoQueue sets Competitive / Quick Play from a counted match (auto queue, alpha).
+func (s *Server) ApplyAutoQueue(quick bool) {
+	st := s.Store.State()
+	queue := store.QueueComp
+	if quick {
+		queue = store.QueueQuick
+	}
+	if st.Game != store.GameOverwatch || st.Queue == queue {
+		return
+	}
+	snap, err := s.Store.SetQueue(queue)
+	if err != nil {
+		log.Printf("auto queue: %v", err)
+		return
+	}
+	log.Printf("auto queue: switched to %s", queue)
+	s.Hub.Broadcast("queue", snap)
 }
 
 // autoRankResultAge: a rank read this soon after an auto win/loss belongs to that match.

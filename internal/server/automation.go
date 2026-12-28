@@ -36,6 +36,17 @@ func (s *Server) automationToggle(w http.ResponseWriter, r *http.Request) {
 
 // automationRank switches auto rank (alpha): POST ?enabled=1|0.
 func (s *Server) automationRank(w http.ResponseWriter, r *http.Request) {
+	s.automationSwitch(w, r, (*owtracker.Tracker).RankAuto, (*owtracker.Tracker).SetRankAuto)
+}
+
+// automationQueue switches auto Competitive / Quick Play (alpha): POST ?enabled=1|0.
+func (s *Server) automationQueue(w http.ResponseWriter, r *http.Request) {
+	s.automationSwitch(w, r, (*owtracker.Tracker).QueueAuto, (*owtracker.Tracker).SetQueueAuto)
+}
+
+// automationSwitch sets one switch from ?enabled=1|0, or flips it without.
+func (s *Server) automationSwitch(w http.ResponseWriter, r *http.Request,
+	get func(*owtracker.Tracker) bool, set func(*owtracker.Tracker, bool)) {
 	if s.Auto == nil {
 		http.Error(w, "automation unavailable", http.StatusServiceUnavailable)
 		return
@@ -46,9 +57,9 @@ func (s *Server) automationRank(w http.ResponseWriter, r *http.Request) {
 	}
 	q := strings.TrimSpace(r.URL.Query().Get("enabled"))
 	if q == "" {
-		s.Auto.SetRankAuto(!s.Auto.RankAuto())
+		set(s.Auto, !get(s.Auto))
 	} else {
-		s.Auto.SetRankAuto(q == "1" || strings.EqualFold(q, "true") || q == "on")
+		set(s.Auto, q == "1" || strings.EqualFold(q, "true") || q == "on")
 	}
 	writeJSON(w, http.StatusOK, s.Auto.Status())
 }
