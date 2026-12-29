@@ -38,11 +38,14 @@ func main() {
 	thumbs := flag.String("thumbs", "", "save a JPEG of every frame with a role read here")
 	hwaccel := flag.String("hwaccel", "auto", "ffmpeg -hwaccel (none = CPU decoding, faster for several videos at once)")
 	noExpect := flag.Bool("noexpect", false, "ignore the rank before the match (the old reader)")
+	keyframes := flag.Bool("keyframes", false, "decode keyframes only (very fast; use -all -fps 0.5 to find the progress screens)")
 	realtime := flag.Bool("realtime", false, "read frames at the live widget's pace: banner every 250 ms, rank as the live reader (use -fps 20)")
 	watch := flag.String("watch", "", "save one JPEG per second of every post-match watch here (one folder per match)")
 	noRank := flag.Bool("norank", false, "count matches only (fast: no rank reader)")
 	banner := flag.Bool("banner", false, "print the banner CNN's win/loss odds for every frame that looks like a banner")
 	mode := flag.String("mode", "auto", "what to count, like the widget: comp, qp or auto (both)")
+	latency := flag.Duration("latency", 30*time.Millisecond, "with -realtime: time OBS takes to hand over a frame")
+	slow := flag.Float64("slow", 1, "with -realtime: reads take this many times longer (a PC busy with the game)")
 	flag.Parse()
 	if *video == "" {
 		flag.Usage()
@@ -64,11 +67,14 @@ func main() {
 		_ = os.MkdirAll(*thumbs, 0o755)
 	}
 	var watchDir string
-	var busyUntil, nextBanner time.Duration
+	var busyUntil, nextBanner, nextGrab time.Duration
 
 	args := []string{"-v", "error", "-hwaccel", *hwaccel}
 	if *start > 0 {
 		args = append(args, "-ss", fmt.Sprint(start.Seconds()))
+	}
+	if *keyframes {
+		args = append(args, "-skip_frame", "nokey")
 	}
 	args = append(args, "-i", *video)
 	if *limit > 0 {
@@ -120,31 +126,51 @@ func main() {
 		}
 
 		if rs.Active() {
-			if *realtime && vt < busyUntil {
-				continue // the live reader is still busy with the last frame
+			// -realtime: fast frames come on their own, and the reader takes what is
+			// queued as soon as it is free; otherwise every frame is read.
+			if *realtime && vt >= nextGrab && rs.Grab(frame, at) {
+				nextGrab = vt + max(100*time.Millisecond, *latency)
 			}
-			t0 := time.Now()
-			r, conf, ok, err := rs.Frame(frame, at)
-			took := time.Since(t0)
-			ocrTime += took
-			ocrN++
-			busyUntil = vt + took + rs.Delay(r, at, took) // the live reader's pace
-			if err != nil {
-				log.Fatalf("ocr: %v", err)
-			}
-			if r.Role != "" {
-				fmt.Printf("%s   read role=%-7s rank=%-14s label=%q\n", clock(vt), r.Role, rankName(r), r.RankText)
-				saveThumb(*thumbs, vt, frame)
-			}
-			if watchDir != "" && (r.Role != "" || i%int(*fps) == 0) {
-				saveThumb(watchDir, vt, frame)
-			}
-			if ok {
-				ranks++
-				known[conf.Role] = conf.Rank
-				fmt.Printf("%s RANK %s %s (+%s after the banner)\n", clock(vt), conf.Role, rankName(conf), (vt - countedAt).Round(time.Second))
-			} else if !rs.Active() {
-				fmt.Printf("%s RANK none (watch ended)\n", clock(vt))
+			for first := true; rs.Active() && (*realtime && busyUntil <= vt || !*realtime && first); first = false {
+				t0 := time.Now()
+				var r, conf owtracker.RankRead
+				var ok, busy, waiting bool
+				if *realtime {
+					r, conf, ok, busy, waiting, err = rs.Turn(frame, at)
+				} else {
+					r, conf, ok, err = rs.Frame(frame, at)
+				}
+				if err != nil {
+					log.Fatalf("ocr: %v", err)
+				}
+				if waiting {
+					busyUntil = vt + 40*time.Millisecond
+					break
+				}
+				took := time.Since(t0)
+				ocrTime += took
+				ocrN++
+				took = time.Duration(float64(took) * *slow)
+				if busy {
+					busyUntil = max(busyUntil, vt-time.Duration(float64(time.Second) / *fps)) + took
+				} else {
+					took += *latency
+					busyUntil = vt + took + rs.Delay(r, at, took)
+				}
+				if r.Role != "" {
+					fmt.Printf("%s   read role=%-7s rank=%-14s label=%q\n", clock(vt), r.Role, rankName(r), r.RankText)
+					saveThumb(*thumbs, vt, frame)
+				}
+				if watchDir != "" && (r.Role != "" || i%int(*fps) == 0) {
+					saveThumb(watchDir, vt, frame)
+				}
+				if ok {
+					ranks++
+					known[conf.Role] = conf.Rank
+					fmt.Printf("%s RANK %s %s (+%s after the banner)\n", clock(vt), conf.Role, rankName(conf), (vt - countedAt).Round(time.Second))
+				} else if !rs.Active() {
+					fmt.Printf("%s RANK none (watch ended)\n", clock(vt))
+				}
 			}
 			continue
 		}
@@ -165,7 +191,11 @@ func main() {
 		if counted {
 			matches++
 			countedAt = vt
-			fmt.Printf("%s COUNTED %s\n", clock(vt), outcome)
+			place := "score place"
+			if br.Quick {
+				place = "quick play place"
+			}
+			fmt.Printf("%s COUNTED %s (%s)\n", clock(vt), outcome, place)
 			expect := owtracker.RankExpect(outcome, prior)
 			if *noExpect {
 				expect = nil

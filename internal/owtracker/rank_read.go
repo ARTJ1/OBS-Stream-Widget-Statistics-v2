@@ -70,8 +70,19 @@ var rankRoleWords = map[string][]string{
 	RankRoleOpen: {"OPENQUEUE", "ОТКРЫТАЯОЧЕРЕДЬ", "ОТКРЫТАЯ", "OFFENEWARTESCHLANGE", "FILEOUVERTE", "COLAABIERTA", "FILAABERTA", "CODAAPERTA", "OTWARTAKOLEJKA"},
 }
 
+// RankTop500 is the tier read from a "TOP 500" label: the screen shows no place
+// (only the game does), so it maps onto the first Top 500 step of the ladder
+// (index 45, "#500"); the store keeps a place the streamer already set.
+const (
+	RankTop500      = "Top500"
+	RankTop500Index = 45
+)
+
 // RankIndex maps tier + division onto the widget's Overwatch ladder.
 func RankIndex(tier string, division int) int {
+	if tier == RankTop500 {
+		return RankTop500Index
+	}
 	for i, t := range rankTiers {
 		if t.Name == tier && division >= 1 && division <= 5 {
 			return i*5 + (5 - division)
@@ -149,6 +160,9 @@ func rankWordDistance(got, word []rune) int {
 // matchRankLabel parses "EMERALD 3" / "ИЗУМРУД 2" / "DIRMOND5" / "GOLD I" /
 // "GOLDI" into tier + division.
 func matchRankLabel(text string) (string, int) {
+	if isTop500Label(text) {
+		return RankTop500, 1
+	}
 	div, body := rankDivision(text)
 	// Digits inside the word are letters ("G0LD 3", "АЛМА3 2"), and Л may come
 	// back as two Latin strokes ("AJlMA3 2").
@@ -178,6 +192,28 @@ func matchRankLabel(text string) (string, int) {
 		return "", 0
 	}
 	return tier, d
+}
+
+// isTop500Label tells "TOP 500" / "ТОП-500" / "T0P5OO" (the label of a Top 500
+// player, every client language): TOP in either alphabet, then exactly 500.
+func isTop500Label(text string) bool {
+	var word, num []rune
+	for _, r := range strings.ToUpper(text) {
+		switch {
+		case len(num) == 0 && (r == '5' || r == 'S') && len(word) > 0:
+			num = append(num, '5')
+		case len(num) > 0 && (r == '0' || r == 'O' || r == 'О'):
+			num = append(num, '0')
+		case len(num) > 0:
+			if unicode.IsLetter(r) || unicode.IsDigit(r) {
+				return false
+			}
+		case unicode.IsLetter(r) || r == '0':
+			word = append(word, r)
+		}
+	}
+	w := strings.NewReplacer("0", "O", "П", "P").Replace(string(word))
+	return string(num) == "500" && string(foldRankGlyphs([]rune(w))) == "TOP"
 }
 
 // matchRankTier returns the closest tier to the (folded) letters and the distance.
@@ -254,22 +290,46 @@ func rankDivision(text string) (int, string) {
 	return 0, text
 }
 
-// rankCrop cuts a crop (fractions of the 16:9 area) and scales it for OCR.
-func rankCrop(img image.Image, c [4]float64) image.Image {
+// rankCut is what the reader needs of one frame: the role header and the rank label
+// at the frame's own size. It is a copy, small enough to queue (~0.15 MB).
+type rankCut struct{ role, label image.Image }
+
+func cutRank(frame image.Image) rankCut {
+	return rankCut{role: cropRank(frame, rankRoleCrop), label: cropRank(frame, rankLabelCrop)}
+}
+
+// cropRank copies a crop (fractions of the 16:9 area); nil when the frame is too small.
+func cropRank(img image.Image, c [4]float64) image.Image {
 	b := img.Bounds()
 	x, y, w, h := bannerBounds(0, 0, b.Dx(), b.Dy())
 	r := image.Rect(
 		b.Min.X+x+int(c[0]*float64(w)), b.Min.Y+y+int(c[1]*float64(h)),
 		b.Min.X+x+int((c[0]+c[2])*float64(w)), b.Min.Y+y+int((c[1]+c[3])*float64(h)),
 	)
-	sub, ok := img.(interface {
-		SubImage(image.Rectangle) image.Image
-	})
-	if !ok || r.Dx() < 16 || r.Dy() < 4 {
+	if r.Dx() < 16 || r.Dy() < 4 {
 		return nil
 	}
-	crop := sub.SubImage(r)
-	nh := uint(float64(r.Dy()) * rankOCRWidth / float64(r.Dx()))
+	// OBS frames are JPEG: stay in YCbCr, a round trip through RGBA costs faint labels.
+	if ycc, ok := img.(*image.YCbCr); ok {
+		sub := ycc.SubImage(r).(*image.YCbCr)
+		last := r.Max.Sub(image.Pt(1, 1))
+		sub.Y = append([]uint8(nil), sub.Y[:sub.YOffset(last.X, last.Y)+1]...)
+		sub.Cb = append([]uint8(nil), sub.Cb[:sub.COffset(last.X, last.Y)+1]...)
+		sub.Cr = append([]uint8(nil), sub.Cr[:sub.COffset(last.X, last.Y)+1]...)
+		return sub
+	}
+	out := image.NewRGBA(image.Rect(0, 0, r.Dx(), r.Dy()))
+	draw.Draw(out, out.Bounds(), img, r.Min, draw.Src)
+	return out
+}
+
+// scaleRankCrop scales a crop to the width Windows OCR reads best.
+func scaleRankCrop(crop image.Image) image.Image {
+	if crop == nil {
+		return nil
+	}
+	b := crop.Bounds()
+	nh := uint(float64(b.Dy()) * rankOCRWidth / float64(b.Dx()))
 	return resize.Resize(rankOCRWidth, nh, crop, resize.Lanczos3)
 }
 
@@ -411,6 +471,11 @@ type rankOCR interface {
 // ReadRankScreen looks for the progress screen in a full game frame. It returns
 // a zero RankRead (no error) when the frame is something else.
 func ReadRankScreen(ocr rankOCR, workDir string, frame image.Image) (RankRead, error) {
+	return readRankCut(ocr, workDir, cutRank(frame))
+}
+
+// readRankCut is ReadRankScreen on the two crops of a frame.
+func readRankCut(ocr rankOCR, workDir string, cut rankCut) (RankRead, error) {
 	var r RankRead
 	if err := os.MkdirAll(workDir, 0o755); err != nil {
 		return r, err
@@ -427,7 +492,7 @@ func ReadRankScreen(ocr rankOCR, workDir string, frame image.Image) (RankRead, e
 		return ocr.Recognize(path)
 	}
 
-	role := rankCrop(frame, rankRoleCrop)
+	role := scaleRankCrop(cut.role)
 	if role == nil {
 		return r, nil
 	}
@@ -448,7 +513,7 @@ func ReadRankScreen(ocr rankOCR, workDir string, frame image.Image) (RankRead, e
 		return RankRead{}, nil // not the progress screen: skip the 2nd OCR
 	}
 
-	label := rankCrop(frame, rankLabelCrop)
+	label := scaleRankCrop(cut.label)
 	if label == nil {
 		return r, nil
 	}

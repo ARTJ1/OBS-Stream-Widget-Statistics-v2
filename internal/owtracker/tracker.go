@@ -130,6 +130,7 @@ type Tracker struct {
 	// Auto rank (alpha, rank_*.go): read the post-match progress screen.
 	rankOn   atomic.Bool
 	rank     rankWatch // Run goroutine only
+	rankShots rankQueue // fast frames around the rank screen (own lock)
 	onRank   func(RankRead)
 	rankPrior func(role string) (int, bool) // guarded by autoMu
 	quickMode func() bool                   // guarded by autoMu: true = Quick Play is chosen
@@ -137,7 +138,7 @@ type Tracker struct {
 	lastRankMiss *RankResult // guarded by autoMu
 	rankSeen     RankRead  // Run goroutine only: last role read in this watch
 	rankWatching bool // guarded by autoMu
-	rankReader   func(image.Image) (RankRead, error) // test hook; nil = Windows OCR
+	rankReader   func(rankCut) (RankRead, error) // test hook; nil = Windows OCR
 }
 
 func New(dataDir string, onResult func(Outcome)) *Tracker {

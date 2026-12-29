@@ -14,6 +14,9 @@ import (
 // rankFrameWidth: OBS frame width for the reader (crops are rescaled for OCR).
 const rankFrameWidth = 1280
 
+// rankOBSRetry is the pause after a failed OBS frame during the watch.
+const rankOBSRetry = time.Second
+
 // RankResult is the last rank the reader confirmed, shown in the admin panel.
 type RankResult struct {
 	RankRead
@@ -61,23 +64,53 @@ func (t *Tracker) setRankWatching(on bool) {
 
 // rankTick reads one frame for the progress screen and returns the next delay.
 func (t *Tracker) rankTick(gameForeground bool, now time.Time) time.Duration {
-	var r RankRead
-	img, via, err := t.fullFrame(gameForeground, now)
-	if err == nil {
-		t.captureVia.Store(via)
-		r, err = t.readRankFrame(img)
+	var cut rankCut
+	shot, queued, busy := t.rankShots.next()
+	switch {
+	case queued:
+		now, cut = shot.at, shot.cut // the time it was on screen, not now
+	case busy:
+		return rankMinPause // the next fast frame is on its way
+	default:
+		img, via, err := t.fullFrame(gameForeground, now)
 		if err != nil {
-			log.Printf("owtracker: rank read: %v", err)
+			t.feedRank(now, RankRead{})
+			t.endRankWatch()
+			return rankPoll
 		}
+		t.captureVia.Store(via)
+		if run, start := t.rankShots.see(now, img); start && via == "obs" {
+			go t.grabRank(run, t.getFrameSource())
+		} else if start {
+			t.rankShots.finish(run) // screen capture: the normal loop only
+		}
+		cut = cutRank(img)
+	}
+	began := time.Now()
+	r, err := t.readRankCut(cut)
+	if err != nil {
+		log.Printf("owtracker: rank read: %v", err)
 	}
 	if r.Role != "" {
 		log.Printf("owtracker: rank screen role=%s tier=%s div=%d text=%q", r.Role, r.Tier, r.Division, r.RankText)
 	}
 	t.feedRank(now, r)
+	if t.rank.cand.Role != "" {
+		t.rankShots.finish(t.rankShots.current()) // read twice: no hurry any more
+	}
+	t.endRankWatch()
+	if busy {
+		return 0 // read on: more frames are queued
+	}
+	return rankDelay(r, t.rank.burst(now), time.Since(began))
+}
+
+// endRankWatch cleans up once the watch is over.
+func (t *Tracker) endRankWatch() {
 	if !t.rank.active() {
+		t.rankShots.reset()
 		t.setRankWatching(false)
 	}
-	return rankDelay(r, t.rank.burst(now), time.Since(now))
 }
 
 // rankDelay is the pause before the next frame: a fixed frame rate (players
@@ -94,12 +127,12 @@ func rankDelay(r RankRead, burst bool, took time.Duration) time.Duration {
 	return rankMinPause
 }
 
-// readRankFrame runs the reader (tests swap in a fake through t.rankReader).
-func (t *Tracker) readRankFrame(img image.Image) (RankRead, error) {
+// readRankCut runs the reader (tests swap in a fake through t.rankReader).
+func (t *Tracker) readRankCut(cut rankCut) (RankRead, error) {
 	if t.rankReader != nil {
-		return t.rankReader(img)
+		return t.rankReader(cut)
 	}
-	return ReadRankScreen(t.ocr, filepath.Join(t.dataDir, ".ocr"), img)
+	return readRankCut(t.ocr, filepath.Join(t.dataDir, ".ocr"), cut)
 }
 
 // feedRank passes a read to the watch and applies a confirmed rank.
@@ -138,7 +171,8 @@ func (t *Tracker) fullFrame(gameForeground bool, now time.Time) (image.Image, st
 		if err == nil {
 			return img, "obs", nil
 		}
-		t.obsRetryAt = now.Add(15 * time.Second)
+		// One failed frame must not cost the rank: the screen may be up for a second.
+		t.obsRetryAt = now.Add(rankOBSRetry)
 	}
 	if !gameForeground {
 		return nil, "", ErrGameNotVisible
