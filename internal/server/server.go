@@ -47,6 +47,8 @@ type Server struct {
 	autoOutcome string
 	autoRole    string
 	autoAt      time.Time
+
+	results resultsPopup // progress.go
 }
 
 func New(st *store.Store, skinStore *skins.Store, h *hub.Hub, obs *obsbridge.Bridge, info runtimeinfo.Info, webFS fs.FS, updater *update.Checker) *Server {
@@ -84,6 +86,7 @@ func (s *Server) RefreshOBSOverlay() {
 	if err := s.OBS.Connect(); err != nil {
 		return
 	}
+	s.OBS.HidePopup() // left over if the app was closed while results were up
 	_, _ = s.OBS.EnsureOnScene(cfg.ObsScene, s.Runtime.OverlayURL)
 }
 
@@ -182,6 +185,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("/api/fonts", s.fontsHandler)
 	s.mux.HandleFunc("/api/skins", s.customSkins)
 	s.mux.HandleFunc("/api/show", s.showOverlay)
+	s.mux.HandleFunc("/api/history", s.history)
+	s.mux.HandleFunc("/api/results/show", s.resultsShow)
+	s.mux.HandleFunc("/results/", s.resultsPage)
 	s.mux.HandleFunc("/api/version", s.getVersion)
 	s.mux.HandleFunc("/api/update/check", s.updateCheck)
 	s.mux.HandleFunc("/api/update/apply", s.updateApply)

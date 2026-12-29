@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Widget Stats Admin</title>
   <link rel="stylesheet" href="admin.css">
+  <link rel="stylesheet" href="progress.css">
 </head>
 <body>
   <main class="studio">
@@ -100,6 +101,7 @@
     <div class="studio-body">
       <nav class="studio-nav tabs" id="tabs" aria-label="Sections">
         <button type="button" class="tab active" data-tab="main"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/></svg><span data-i18n="nav.live">Live</span></button>
+        <button type="button" class="tab" data-tab="progress"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16h16M8 15l4-5 3 3 5-7"/></svg><span data-i18n="nav.progress">Прогресс</span></button>
         <button type="button" class="tab" data-tab="layout"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span data-i18n="nav.layout">Вид виджета</span></button>
         <button type="button" class="tab" data-tab="skins"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.7-.9 1.7-1.8 0-.5-.2-.9-.5-1.2-.3-.3-.5-.8-.5-1.2 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></svg><span data-i18n="nav.skins">Скины</span></button>
         <button type="button" class="tab" data-tab="look"><svg class="nav-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V5h16v2M9 19h6M12 5v14"/></svg><span data-i18n="nav.look">Цвета и шрифт</span></button>
@@ -199,6 +201,58 @@
         </div>
         <button class="danger" data-action="/api/reset" data-i18n="main.reset">Сбросить W/L</button>
       </section>
+        </section>
+
+        <section class="tab-panel prog" data-panel="progress">
+          <section class="panel" id="pgEmpty" hidden>
+            <h2 data-i18n="nav.progress">Прогресс</h2>
+            <div class="emptybox">
+              <svg viewBox="0 0 240 90" aria-hidden="true"><path d="M8 78h34V62h34v8h34V46h34v8h34V30h34V14h20" fill="none" stroke="var(--accent)" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/></svg>
+              <h3 data-i18n="prog.emptyTitle">Здесь появится твой прогресс</h3>
+              <p data-i18n="prog.emptyText"></p>
+            </div>
+          </section>
+          <div id="pgFull" hidden>
+            <div class="filters">
+              <div class="seg" id="pgPeriod" role="group"></div>
+              <div class="seg" id="pgQueue" role="group"></div>
+              <div class="seg" id="pgRole" role="group"></div>
+            </div>
+            <dl class="panel kpis" id="pgKpis"></dl>
+            <section class="panel" id="pgLanes" hidden>
+              <p class="kick" data-i18n="prog.path">Путь ранга</p>
+              <h2 class="say" id="pgLaneSay"></h2>
+              <div id="pgLaneList"></div>
+            </section>
+            <section class="panel" id="pgBal" hidden>
+              <p class="kick" id="pgBalKick"></p>
+              <h2 class="say" id="pgBalSay"></h2>
+              <div class="plot" id="pgBalPlot"></div>
+              <div class="now" id="pgNow" hidden></div>
+            </section>
+            <section class="panel" id="pgPips" hidden>
+              <p class="kick" id="pgPipKick"></p>
+              <h2 class="say" id="pgPipSay"></h2>
+              <div class="plot" id="pgPipPlot"></div>
+            </section>
+            <div class="two" id="pgTwo" hidden>
+              <section class="panel" id="pgRoles">
+                <p class="kick" data-i18n="prog.byRole">Винрейт по ролям</p>
+                <h2 class="say" id="pgRoleSay"></h2>
+                <div class="rings" id="pgRings"></div>
+              </section>
+              <section class="panel" id="pgStam">
+                <p class="kick" data-i18n="prog.byPos">Матчи с начала стрима</p>
+                <h2 class="say" id="pgStamSay"></h2>
+                <div class="plot" id="pgStamPlot"></div>
+              </section>
+            </div>
+            <section class="panel">
+              <h2 data-i18n="prog.streams">Стримы</h2>
+              <div id="pgList"></div>
+              <button type="button" class="ghost" id="pgMore" data-i18n="prog.more" hidden>Показать ещё</button>
+            </section>
+          </div>
         </section>
 
         <section class="tab-panel" data-panel="layout">
@@ -772,6 +826,31 @@
         </section>
       </div>
 
+      <!-- Results picture: stands in for the preview on the Progress page. -->
+      <aside class="studio-preview prog" id="pgSide" hidden>
+        <div class="preview-card">
+          <h2 style="margin:0" data-i18n="prog.picture">Картинка с итогами</h2>
+          <canvas id="pgCanvas" width="1600" height="900" role="img"></canvas>
+          <div class="ctl"><span data-i18n="prog.format">Формат</span>
+            <div class="seg" id="pgFormat" role="group"><button type="button" class="seg-btn" data-f="wide">16:9</button><button type="button" class="seg-btn" data-f="square">1:1</button><button type="button" class="seg-btn" data-f="story">9:16</button></div>
+          </div>
+          <div class="ctl"><span data-i18n="prog.style">Стиль</span>
+            <div class="seg" id="pgStyle" role="group"><button type="button" class="seg-btn" data-st="night" data-i18n="prog.style.night">Ночь</button><button type="button" class="seg-btn" data-st="tier" data-i18n="prog.style.tier">Цвет ранга</button><button type="button" class="seg-btn" data-st="light" data-i18n="prog.style.light">Светлый</button></div>
+          </div>
+          <label class="ctl"><span data-i18n="prog.channel">Канал</span><input type="text" id="pgName" maxlength="24" autocomplete="off" data-i18n-placeholder="prog.channelHint"></label>
+          <div class="checks">
+            <label><input type="checkbox" id="pgShowRank"><span data-i18n="prog.rank">Ранг</span></label>
+            <label><input type="checkbox" id="pgShowCurve"><span data-i18n="prog.curve">Ход матчей</span></label>
+          </div>
+          <button type="button" id="pgSave" data-i18n="prog.save">Сохранить картинку</button>
+          <div class="pair">
+            <button type="button" class="ghost" id="pgCopy" data-i18n="prog.copy">Копировать</button>
+            <button type="button" class="ghost" id="pgObs" data-i18n="prog.obs">Показать в OBS</button>
+          </div>
+          <p class="setup-note" id="pgMsg" role="status"></p>
+        </div>
+      </aside>
+
       <aside class="studio-preview">
         <div class="preview-card">
           <div class="preview-header">
@@ -814,6 +893,8 @@
     </div>
   </main>
 
+  <div id="pgTip" hidden></div>
+
   <div class="save-toast" id="saveToast" hidden>
     <span id="saveToastText"></span>
     <button type="button" id="saveToastUndo" data-i18n="studio.undo">Отменить</button>
@@ -852,5 +933,6 @@
   <script src="admin.js"></script>
   <script src="studio.js"></script>
 <script src="fx-picker.js"></script>
+<script src="progress.js"></script>
 </body>
 </html>
