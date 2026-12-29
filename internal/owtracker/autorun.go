@@ -84,6 +84,7 @@ func (t *Tracker) autoTick(gameForeground bool) time.Duration {
 	t.autoMu.Unlock()
 	if t.rank.active() && !t.rankOn.Load() {
 		t.rank.stop()
+		t.rankShots.reset()
 		t.setRankWatching(false)
 	}
 	if t.rank.active() {
@@ -219,6 +220,7 @@ func (t *Tracker) handleRead(read BannerRead) {
 		if t.rankOn.Load() && !read.Quick && !t.quickPlay() {
 			t.rank.start(now, RankExpect(outcome, t.getRankPrior()))
 			t.rankSeen = RankRead{}
+			t.rankShots.reset()
 			t.setRankWatching(true)
 		}
 	}

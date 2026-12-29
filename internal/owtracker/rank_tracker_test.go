@@ -25,7 +25,7 @@ func newRankFlowTracker(t *testing.T, rankOn bool, script ...RankRead) *rankFlow
 		ft.widths = append(ft.widths, width)
 		return image.NewRGBA(image.Rect(0, 0, width, width*9/16)), nil
 	})
-	ft.rankReader = func(image.Image) (RankRead, error) {
+	ft.rankReader = func(rankCut) (RankRead, error) {
 		ft.calls++
 		if ft.calls <= len(ft.script) {
 			return ft.script[ft.calls-1], nil

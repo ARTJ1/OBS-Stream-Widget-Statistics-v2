@@ -70,7 +70,14 @@ func TestMatchRankLabel(t *testing.T) {
 		{"ИЗУМРУДЗ", "Emerald", 3},
 		{"АЛМАЗ", "", 0}, // ends in a З-like letter but has no division
 		{"GOLD", "", 0},
-		{"TOP 500", "", 0},
+		// Top 500: the screen shows no place.
+		{"TOP 500", RankTop500, 1},
+		{"ТОП-500", RankTop500, 1},
+		{"T0P 5OO", RankTop500, 1},
+		{"TOP500", RankTop500, 1},
+		{"TOP 5000", "", 0},
+		{"TOP 50", "", 0},
+		{"STOP 500", "", 0},
 		{"EMERALD 3%", "Emerald", 3},
 		// The italic 4 read as a letter, Latin look-alikes, Л as two strokes.
 		{"ГРАНДМАСТЕР а", "Grandmaster", 4},
@@ -247,6 +254,34 @@ func TestRankWatchExpected(t *testing.T) {
 	// Nothing expected: the most seen read, as before.
 	if got := run(OutcomeWin, gold(1)); got != gold(1) {
 		t.Errorf("unexpected only: got %+v, want Gold 1", got)
+	}
+}
+
+// Any Top 500 place reads as "TOP 500"; Champion 1 is the step below it.
+func TestRankExpectTop500(t *testing.T) {
+	top := RankRead{Role: "tank", Tier: RankTop500, Division: 1, Rank: RankTop500Index}
+	ch1 := RankRead{Role: "tank", Tier: "Champion", Division: 1, Rank: RankIndex("Champion", 1)}
+	at := func(rank int) func(string) (int, bool) {
+		return func(string) (int, bool) { return rank, true }
+	}
+	place120 := RankTop500Index + 380 // "#120"
+	cases := []struct {
+		outcome Outcome
+		prior   int
+		read    RankRead
+		want    bool
+	}{
+		{OutcomeWin, place120, top, true},
+		{OutcomeLoss, place120, top, true},
+		{OutcomeLoss, place120, ch1, true},
+		{OutcomeWin, place120, ch1, false},
+		{OutcomeWin, ch1.Rank, top, true},
+		{OutcomeLoss, ch1.Rank, top, false},
+	}
+	for _, c := range cases {
+		if got := RankExpect(c.outcome, at(c.prior))(c.read); got != c.want {
+			t.Errorf("%v prior=%d read=%s: %v, want %v", c.outcome, c.prior, c.read.Tier, got, c.want)
+		}
 	}
 }
 

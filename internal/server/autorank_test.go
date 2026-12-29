@@ -228,3 +228,33 @@ func TestAutoQueueEndpointAndScore(t *testing.T) {
 		t.Fatalf("competitive: %+v", v)
 	}
 }
+
+func TestApplyAutoRankTop500KeepsPlace(t *testing.T) {
+	env := newAutoRankEnv(t, store.ModeClassic)
+	top := rankRead(store.RoleDamage, owtracker.RankTop500, 1)
+
+	// Champion 1 -> "TOP 500": enters the Top 500 ladder (#500 until set by hand).
+	if _, err := env.st.SetRank(owtracker.RankIndex("Champion", 1)); err != nil {
+		t.Fatal(err)
+	}
+	env.srv.ApplyAutoRank(top)
+	if r := env.st.State().Rank; r != owtracker.RankTop500Index {
+		t.Fatalf("entering Top 500: rank %d", r)
+	}
+
+	// A place set by hand (#120) stays: the screen shows no place.
+	place := store.MaxRankOverwatch - 120
+	if _, err := env.st.SetRank(place); err != nil {
+		t.Fatal(err)
+	}
+	env.srv.ApplyAutoRank(top)
+	if r := env.st.State().Rank; r != place {
+		t.Fatalf("Top 500 place overwritten: %d, want %d", r, place)
+	}
+
+	// Dropping out reads a tier again.
+	env.srv.ApplyAutoRank(rankRead(store.RoleDamage, "Champion", 1))
+	if r := env.st.State().Rank; r != owtracker.RankIndex("Champion", 1) {
+		t.Fatalf("leaving Top 500: rank %d", r)
+	}
+}

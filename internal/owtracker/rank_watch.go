@@ -8,8 +8,10 @@ import "time"
 //     rankSearchFor (the screen shows after Play of the Game, ~50 s later, or at
 //     once if the player leaves); once the screen is up it is followed until it
 //     closes, even past that, up to rankWatchMax
-//   - on a rank change the screen first shows the old rank while the bar fills,
-//     so the latest read seen rankConfirmReads times in a row wins, not the first
+//   - on a rank change the emblem shows the old rank until its animation ends, but
+//     the label under it (the text that is read) has the new one from its first
+//     frame, so a skipped animation costs nothing; if reads differ, the latest one
+//     seen rankConfirmReads times in a row wins
 //   - it commits when the screen closes (no role for rankGoneAfter), or once the
 //     latest read has held for rankSettle with the screen still up; a single read
 //     counts if nothing better was seen (players who click Continue fast leave
@@ -62,6 +64,8 @@ func RankExpect(outcome Outcome, prior func(role string) (int, bool)) func(RankR
 	}
 	return func(r RankRead) bool {
 		before, ok := prior(r.Role)
+		// Any Top 500 place reads as "TOP 500" (one step above Champion 1).
+		before = min(before, RankTop500Index)
 		return ok && (r.Rank == before || r.Rank == before+step)
 	}
 }

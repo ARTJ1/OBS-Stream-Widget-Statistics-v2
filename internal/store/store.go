@@ -12,6 +12,9 @@ import (
 const MaxRankOverwatch = 45 + 500 // Bronze..Champion incl. Emerald (45) + Top 500 = 545
 const MaxRankApex = 7*4 + 750     // Rookie..Master (28) + Predator 750 = 778
 
+// autoRankTop500 is what auto rank sends for a "TOP 500" label (the "#500" step).
+const autoRankTop500 = 45
+
 // owEmeraldInsertAt is the first index of the old Diamond tier (and everything above),
 // which shifts +5 when Emerald is inserted between Platinum and Diamond.
 const owEmeraldInsertAt = 20
@@ -1173,6 +1176,13 @@ func (s *Store) SetAutoRank(role string, rank int) (snap Snapshot, old int, appl
 		return s.snapLocked(), 0, false, nil
 	}
 	rank = clampRankFor(s.state.Game, rank)
+	// "TOP 500" on the progress screen has no place: keep the one set by hand.
+	keepTop := func(old int) int {
+		if rank == autoRankTop500 && old >= autoRankTop500 {
+			return old
+		}
+		return rank
+	}
 	switch s.state.Mode {
 	case ModeRolesShared, ModeRolesSplit, ModeRolesRotate:
 		if !isValidRole(role) {
@@ -1180,7 +1190,7 @@ func (s *Store) SetAutoRank(role string, rank int) (snap Snapshot, old int, appl
 		}
 		rs := s.getRole(role)
 		old = rs.Rank
-		rs.Rank = rank
+		rs.Rank = keepTop(old)
 		s.setRole(role, rs)
 		// Shared/split show one role: follow the one being played.
 		if s.state.Mode != ModeRolesRotate {
@@ -1191,7 +1201,7 @@ func (s *Store) SetAutoRank(role string, rank int) (snap Snapshot, old int, appl
 			return s.snapLocked(), 0, false, nil
 		}
 		old = s.state.Rank
-		s.state.Rank = rank
+		s.state.Rank = keepTop(old)
 	}
 	if err := s.persistState(); err != nil {
 		return Snapshot{}, old, false, err
