@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 )
 
 const MaxRankOverwatch = 45 + 500 // Bronze..Champion incl. Emerald (45) + Top 500 = 545
@@ -184,6 +185,9 @@ type Store struct {
 	recent []string
 	// recentQP: the same for Quick Play, so switching queues keeps both forms.
 	recentQP []string
+	// history: every counted match (history.go).
+	history []Match
+	now     func() time.Time // time.Now; tests move it
 }
 
 const maxRecent = 10
@@ -406,7 +410,9 @@ func New(dataDir string) (*Store, error) {
 		dir:      dataDir,
 		state:    DefaultState(),
 		settings: DefaultSettings(),
+		now:      time.Now,
 	}
+	s.loadHistory()
 	_ = s.loadJSON("state.json", &s.state)
 	_ = s.loadJSON("settings.json", &s.settings)
 	if s.migrateOwEmeraldLadder() {
@@ -951,6 +957,7 @@ func (s *Store) AddWin() (Snapshot, error) {
 	if s.quick() {
 		s.state.QP.Wins++
 		s.pushRecent("w")
+		s.addMatch(true)
 		return s.persistSnap()
 	}
 	switch s.state.Mode {
@@ -962,6 +969,7 @@ func (s *Store) AddWin() (Snapshot, error) {
 		s.state.Wins++
 	}
 	s.pushRecent("w")
+	s.addMatch(true)
 	if err := s.persistState(); err != nil {
 		return Snapshot{}, err
 	}
@@ -974,6 +982,7 @@ func (s *Store) AddLoss() (Snapshot, error) {
 	if s.quick() {
 		s.state.QP.Losses++
 		s.pushRecent("l")
+		s.addMatch(false)
 		return s.persistSnap()
 	}
 	switch s.state.Mode {
@@ -985,6 +994,7 @@ func (s *Store) AddLoss() (Snapshot, error) {
 		s.state.Losses++
 	}
 	s.pushRecent("l")
+	s.addMatch(false)
 	if err := s.persistState(); err != nil {
 		return Snapshot{}, err
 	}
@@ -994,6 +1004,9 @@ func (s *Store) AddLoss() (Snapshot, error) {
 func (s *Store) SubWin() (Snapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if v := s.state.View(); v.Wins > 0 {
+		s.undoMatch(true)
+	}
 	if s.quick() {
 		s.state.QP.Wins = clampNonNeg(s.state.QP.Wins - 1)
 		s.dropRecent("w")
@@ -1017,6 +1030,9 @@ func (s *Store) SubWin() (Snapshot, error) {
 func (s *Store) SubLoss() (Snapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if v := s.state.View(); v.Losses > 0 {
+		s.undoMatch(false)
+	}
 	if s.quick() {
 		s.state.QP.Losses = clampNonNeg(s.state.QP.Losses - 1)
 		s.dropRecent("l")
@@ -1037,9 +1053,20 @@ func (s *Store) SubLoss() (Snapshot, error) {
 	return s.snapLocked(), nil
 }
 
+// rankRole is the role whose rank the plain rank actions change ("" in classic mode).
+func (s *Store) rankRole() string {
+	switch s.state.Mode {
+	case ModeRolesShared, ModeRolesSplit, ModeRolesRotate:
+		return s.state.Role
+	}
+	return ""
+}
+
 func (s *Store) RankUp() (Snapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	role := s.rankRole()
+	old := s.rankOf(role)
 	max := maxRankFor(s.state.Game) - 1
 	switch s.state.Mode {
 	case ModeRolesShared, ModeRolesSplit, ModeRolesRotate:
@@ -1053,6 +1080,7 @@ func (s *Store) RankUp() (Snapshot, error) {
 			s.state.Rank++
 		}
 	}
+	s.noteRank(role, old)
 	if err := s.persistState(); err != nil {
 		return Snapshot{}, err
 	}
@@ -1062,6 +1090,8 @@ func (s *Store) RankUp() (Snapshot, error) {
 func (s *Store) RankDown() (Snapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	role := s.rankRole()
+	old := s.rankOf(role)
 	switch s.state.Mode {
 	case ModeRolesShared, ModeRolesSplit, ModeRolesRotate:
 		rs := s.getRole(s.state.Role)
@@ -1074,6 +1104,7 @@ func (s *Store) RankDown() (Snapshot, error) {
 			s.state.Rank--
 		}
 	}
+	s.noteRank(role, old)
 	if err := s.persistState(); err != nil {
 		return Snapshot{}, err
 	}
@@ -1088,10 +1119,12 @@ func (s *Store) RankUpRole(role string) (Snapshot, error) {
 		return Snapshot{}, fmt.Errorf("invalid role %q", role)
 	}
 	rs := s.getRole(role)
+	old := rs.Rank
 	if rs.Rank < maxRankFor(s.state.Game)-1 {
 		rs.Rank++
 	}
 	s.setRole(role, rs)
+	s.noteRank(role, old)
 	if err := s.persistState(); err != nil {
 		return Snapshot{}, err
 	}
@@ -1106,10 +1139,12 @@ func (s *Store) RankDownRole(role string) (Snapshot, error) {
 		return Snapshot{}, fmt.Errorf("invalid role %q", role)
 	}
 	rs := s.getRole(role)
+	old := rs.Rank
 	if rs.Rank > 0 {
 		rs.Rank--
 	}
 	s.setRole(role, rs)
+	s.noteRank(role, old)
 	if err := s.persistState(); err != nil {
 		return Snapshot{}, err
 	}
@@ -1147,6 +1182,8 @@ func (s *Store) Reset() (Snapshot, error) {
 func (s *Store) SetRank(rank int) (Snapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	role := s.rankRole()
+	old := s.rankOf(role)
 	rank = clampRankFor(s.state.Game, rank)
 	switch s.state.Mode {
 	case ModeRolesShared, ModeRolesSplit, ModeRolesRotate:
@@ -1156,6 +1193,7 @@ func (s *Store) SetRank(rank int) (Snapshot, error) {
 	default:
 		s.state.Rank = rank
 	}
+	s.noteRank(role, old)
 	if err := s.persistState(); err != nil {
 		return Snapshot{}, err
 	}
@@ -1186,10 +1224,12 @@ func (s *Store) SetAutoRank(role string, rank int) (snap Snapshot, old int, appl
 	switch s.state.Mode {
 	case ModeRolesShared, ModeRolesSplit, ModeRolesRotate:
 		if !isValidRole(role) {
+			s.noteAutoRank(role, rank, NoRank) // open queue: the history has a place for it
 			return s.snapLocked(), 0, false, nil
 		}
 		rs := s.getRole(role)
 		old = rs.Rank
+		s.noteAutoRank(role, keepTop(old), old)
 		rs.Rank = keepTop(old)
 		s.setRole(role, rs)
 		// Shared/split show one role: follow the one being played.
@@ -1201,6 +1241,7 @@ func (s *Store) SetAutoRank(role string, rank int) (snap Snapshot, old int, appl
 			return s.snapLocked(), 0, false, nil
 		}
 		old = s.state.Rank
+		s.noteAutoRank(role, keepTop(old), NoRank) // one rank for all roles: old may be another role's
 		s.state.Rank = keepTop(old)
 	}
 	if err := s.persistState(); err != nil {

@@ -1613,6 +1613,7 @@ function connectWS() {
   ws.addEventListener('message', (event) => {
     const msg = JSON.parse(event.data);
     if (msg.state || msg.view) renderState(msg, { live: LIVE_MSG_TYPES.has(msg.type) });
+    window.dispatchEvent(new CustomEvent('admin-live', { detail: { type: msg.type } })); // progress.js
     // The widget can be rescaled from OBS (stretching the source); keep the form in
     // step so the next save does not put the old scale back.
     const scale = msg.type === 'settings' ? msg.settings?.scale : 0;

@@ -30,6 +30,7 @@
       { id: 'rank', goto: 'main', demo: 'rankShowcase' },
       { id: 'quick', goto: 'main' },
       { id: 'session', goto: 'main' },
+      { id: 'progress', goto: 'progress' },
       { id: 'showhide', goto: 'look' },
     ] },
     { key: 'help.g.look', items: [
